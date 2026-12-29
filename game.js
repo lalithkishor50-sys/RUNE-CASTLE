@@ -220,6 +220,7 @@
   const pausedLevelText = document.getElementById("pausedLevelText");
   const levelCompleteText = document.getElementById("levelCompleteText");
   const levelCompleteScore = document.getElementById("levelCompleteScore");
+  const victoryScore = document.getElementById("victoryScore");
   const gameOverText = document.getElementById("gameOverText");
 
   const screens = {
@@ -480,6 +481,9 @@
     levelCompleteText.textContent = `Cleared Level ${meta.id}: ${meta.name} in ${levelMoves} move${levelMoves === 1 ? "" : "s"}.`;
     if (levelCompleteScore) {
       levelCompleteScore.textContent = `${lastLevelRating} • +${lastLevelReward} pts • Total Score: ${totalScore}`;
+    }
+    if (victoryScore) {
+      victoryScore.textContent = `${lastLevelRating} • Final Total Score: ${totalScore}`;
     }
     if (nextLevelButton) {
       const nextLvl = currentLevel + 1;
@@ -1251,7 +1255,7 @@
     restartLevelButton.addEventListener("click", restartCurrentLevel);
   }
   nextLevelButton.addEventListener("click", () => startLevel(currentLevel + 1));
-  retryButton.addEventListener("click", () => startLevel(currentLevel));
+  retryButton.addEventListener("click", restartCurrentLevel);
 
   document.querySelectorAll(".level-card").forEach((card) => {
     card.addEventListener("click", () => {
