@@ -15,6 +15,7 @@
       <div class="hud-left">
         <span id="hudLevel" class="hud-badge">Level 1</span>
         <span id="hudSelection" class="hud-badge hud-badge-subtle">Rune 1</span>
+        <span id="hudScore" class="hud-badge">Score: 0</span>
       </div>
       <div class="hud-right">
         <button id="replayTutorialButton" class="hud-button hud-button-subtle" type="button">Tutorial</button>
@@ -100,11 +101,12 @@
     <!-- LEVEL_COMPLETE -->
     <section id="levelCompleteScreen" class="overlay hidden" aria-labelledby="levelCompleteTitle">
       <div class="panel">
-        <p class="eyebrow">Chamber Cleared</p>
+        <p class="eyebrow">Gate Opened</p>
         <h2 id="levelCompleteTitle" class="panel-title">Level Complete</h2>
         <p id="levelCompleteText" class="subtitle"></p>
+        <p id="levelCompleteScore" class="eyebrow"></p>
         <div class="button-row">
-          <button id="nextLevelButton" class="btn btn-primary" type="button">Next Level</button>
+          <button id="nextLevelButton" class="btn btn-primary" type="button">Continue to Level 2</button>
           <button class="btn btn-secondary" type="button" data-action="level-select">Level Select</button>
           <button class="btn btn-secondary" type="button" data-action="main-menu">Main Menu</button>
         </div>

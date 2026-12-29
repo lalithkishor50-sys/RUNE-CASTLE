@@ -27,11 +27,10 @@
       id: 1,
       name: "Outer Courtyard",
       runes: [
-        { symbol: "diamond", currentOrientation: 90, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "diamond", currentOrientation: 270, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
         { symbol: "staff", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
         { symbol: "chevron", currentOrientation: 0, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: true },
         { symbol: "trident", currentOrientation: 270, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
-        { symbol: "spiral", currentOrientation: 90, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
       ],
     },
     {
@@ -152,6 +151,7 @@
   const hud = document.getElementById("hud");
   const hudLevel = document.getElementById("hudLevel");
   const hudSelection = document.getElementById("hudSelection");
+  const hudScore = document.getElementById("hudScore");
   const controlHint = document.getElementById("controlHint");
   const pauseButton = document.getElementById("pauseButton");
   const replayTutorialButton = document.getElementById("replayTutorialButton");
@@ -166,6 +166,7 @@
   const retryButton = document.getElementById("retryButton");
   const pausedLevelText = document.getElementById("pausedLevelText");
   const levelCompleteText = document.getElementById("levelCompleteText");
+  const levelCompleteScore = document.getElementById("levelCompleteScore");
 
   const screens = {
     [GameState.TITLE]: document.getElementById("titleScreen"),
@@ -178,6 +179,9 @@
 
   let currentState = GameState.TITLE;
   let currentLevel = 1;
+  let totalScore = 0;
+  let levelMoves = 0;
+  let lastLevelReward = 0;
 
   let width = 0;
   let height = 0;
@@ -286,7 +290,17 @@
     const meta = getLevelMeta(currentLevel);
     hudLevel.textContent = `Level ${meta.id}: ${meta.name}`;
     pausedLevelText.textContent = `Level ${meta.id} — ${meta.name}`;
-    levelCompleteText.textContent = `Cleared Level ${meta.id}: ${meta.name}`;
+    levelCompleteText.textContent = `Cleared Level ${meta.id}: ${meta.name} in ${levelMoves} move${levelMoves === 1 ? "" : "s"}.`;
+    if (levelCompleteScore) {
+      levelCompleteScore.textContent = `Awarded +${lastLevelReward} pts • Total Score: ${totalScore}`;
+    }
+    if (nextLevelButton) {
+      const nextLvl = currentLevel + 1;
+      nextLevelButton.textContent = nextLvl <= LEVELS.length ? `Continue to Level ${nextLvl}` : "Victory";
+    }
+    if (hudScore) {
+      hudScore.textContent = `Score: ${totalScore}`;
+    }
     updateHudSelection();
 
     // Reset timestamp so resuming never causes a large delta jump
@@ -314,12 +328,16 @@
     gateState = GateState.LOCKED;
     gateTimer = 0;
     gateOpenProgress = 0;
+    levelMoves = 0;
+    lastLevelReward = 0;
     tutorialVisible = currentLevel === 1 && !tutorialDismissed;
     buildRuneStonesForLevel(currentLevel);
     setState(GameState.PLAYING);
   }
 
   function completeCurrentLevel() {
+    lastLevelReward = 500 + Math.max(0, 300 - levelMoves * 25);
+    totalScore += lastLevelReward;
     if (currentLevel >= LEVELS.length) {
       setState(GameState.VICTORY);
     } else {
@@ -952,6 +970,7 @@
     const stone = runeSlots[index];
     const nextOrientation = getNextValidOrientation(stone);
     if (nextOrientation !== null) {
+      levelMoves += 1;
       const startAngle = stone.currentOrientation;
       const step = getShortestPositiveStep(startAngle, nextOrientation);
       activeRotation = {
