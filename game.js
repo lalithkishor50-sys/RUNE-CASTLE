@@ -214,6 +214,7 @@
   const startButton = document.getElementById("startButton");
   const openLevelSelectButton = document.getElementById("openLevelSelectButton");
   const resumeButton = document.getElementById("resumeButton");
+  const restartLevelButton = document.getElementById("restartLevelButton");
   const nextLevelButton = document.getElementById("nextLevelButton");
   const retryButton = document.getElementById("retryButton");
   const pausedLevelText = document.getElementById("pausedLevelText");
@@ -236,6 +237,9 @@
   let levelMoves = 0;
   let levelElapsedSeconds = 0;
   let lastLevelReward = 0;
+  let lastLevelRating = "";
+  let levelScoreAwarded = false;
+  let hintUsedThisLevel = false;
   let maxCharges = null;
   let remainingCharges = null;
 
@@ -475,7 +479,7 @@
     pausedLevelText.textContent = `Level ${meta.id} — ${meta.name}`;
     levelCompleteText.textContent = `Cleared Level ${meta.id}: ${meta.name} in ${levelMoves} move${levelMoves === 1 ? "" : "s"}.`;
     if (levelCompleteScore) {
-      levelCompleteScore.textContent = `Awarded +${lastLevelReward} pts • Total Score: ${totalScore}`;
+      levelCompleteScore.textContent = `${lastLevelRating} • +${lastLevelReward} pts • Total Score: ${totalScore}`;
     }
     if (nextLevelButton) {
       const nextLvl = currentLevel + 1;
@@ -493,6 +497,7 @@
 
   function showTutorial() {
     tutorialVisible = true;
+    hintUsedThisLevel = true;
     if (tutorialPanel && currentState === GameState.PLAYING) {
       tutorialPanel.classList.remove("hidden");
     }
@@ -506,6 +511,20 @@
     }
   }
 
+  function computeLevelPerformance() {
+    const base = 500;
+    const timeBonus = Math.max(0, 300 - Math.floor(levelElapsedSeconds) * 4);
+    const resourceBonus =
+      remainingCharges !== null
+        ? remainingCharges * 40
+        : Math.max(0, 200 - levelMoves * 20);
+    const hintPenalty = hintUsedThisLevel ? -50 : 0;
+    const reward = Math.max(100, base + timeBonus + resourceBonus + hintPenalty);
+    const rating =
+      reward >= 850 ? "★★★ Master" : reward >= 650 ? "★★ Adept" : "★ Initiate";
+    return { reward, rating };
+  }
+
   function startLevel(levelId) {
     currentLevel = Math.max(1, Math.min(LEVELS.length, levelId));
     const meta = getLevelMeta(currentLevel);
@@ -517,14 +536,29 @@
     levelMoves = 0;
     levelElapsedSeconds = 0;
     lastLevelReward = 0;
+    lastLevelRating = "";
+    levelScoreAwarded = false;
+    hintUsedThisLevel = false;
     tutorialVisible = currentLevel === 1 && !tutorialDismissed;
     buildRuneStonesForLevel(currentLevel);
     setState(GameState.PLAYING);
   }
 
+  function restartCurrentLevel() {
+    if (levelScoreAwarded && lastLevelReward > 0) {
+      totalScore = Math.max(0, totalScore - lastLevelReward);
+    }
+    startLevel(currentLevel);
+  }
+
   function completeCurrentLevel() {
-    lastLevelReward = 500 + Math.max(0, 300 - levelMoves * 25);
-    totalScore += lastLevelReward;
+    if (!levelScoreAwarded) {
+      const { reward, rating } = computeLevelPerformance();
+      lastLevelReward = reward;
+      lastLevelRating = rating;
+      totalScore += reward;
+      levelScoreAwarded = true;
+    }
     playSound("win");
     if (currentLevel >= LEVELS.length) {
       setState(GameState.VICTORY);
@@ -1213,6 +1247,9 @@
   resumeButton.addEventListener("click", () => {
     if (currentState === GameState.PAUSED) setState(GameState.PLAYING);
   });
+  if (restartLevelButton) {
+    restartLevelButton.addEventListener("click", restartCurrentLevel);
+  }
   nextLevelButton.addEventListener("click", () => startLevel(currentLevel + 1));
   retryButton.addEventListener("click", () => startLevel(currentLevel));
 
