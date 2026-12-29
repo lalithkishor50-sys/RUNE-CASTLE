@@ -156,6 +156,7 @@
   const hudScore = document.getElementById("hudScore");
   const controlHint = document.getElementById("controlHint");
   const pauseButton = document.getElementById("pauseButton");
+  const soundToggleButton = document.getElementById("soundToggleButton");
   const replayTutorialButton = document.getElementById("replayTutorialButton");
   const tutorialPanel = document.getElementById("tutorialPanel");
   const dismissTutorialButton = document.getElementById("dismissTutorialButton");
@@ -212,6 +213,98 @@
   let gateOpenProgress = 0; // 0 = closed, 1 = fully open
   let tutorialDismissed = false;
   let tutorialVisible = false;
+
+  // Optional procedural Web Audio sound system (respects autoplay & works muted)
+  let soundEnabled = true;
+  let audioCtx = null;
+
+  function ensureAudioContext() {
+    if (!soundEnabled) return null;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return null;
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function playTone(freq, duration, type = "sine", volume = 0.08, delay = 0, endFreq = null) {
+    if (!soundEnabled) return;
+    const ctxAudio = ensureAudioContext();
+    if (!ctxAudio) return;
+
+    try {
+      const now = ctxAudio.currentTime + delay;
+      const osc = ctxAudio.createOscillator();
+      const gain = ctxAudio.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== null) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(volume, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ctxAudio.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    } catch {
+      // Ignore audio errors so gameplay never breaks
+    }
+  }
+
+  function playSound(effect) {
+    if (!soundEnabled) return;
+    switch (effect) {
+      case "select":
+        playTone(520, 0.08, "sine", 0.05);
+        break;
+      case "rotate":
+        playTone(220, 0.14, "triangle", 0.07, 0, 140);
+        break;
+      case "aligned":
+        playTone(587.33, 0.18, "sine", 0.07, 0);
+        playTone(880, 0.24, "sine", 0.06, 0.07);
+        break;
+      case "invalid":
+        playTone(130, 0.16, "sawtooth", 0.05, 0, 95);
+        break;
+      case "gateOpen":
+        playTone(220, 0.55, "triangle", 0.07, 0, 330);
+        playTone(440, 0.65, "sine", 0.06, 0.12, 660);
+        break;
+      case "win":
+        playTone(523.25, 0.22, "sine", 0.07, 0);
+        playTone(659.25, 0.22, "sine", 0.07, 0.1);
+        playTone(783.99, 0.36, "sine", 0.08, 0.2);
+        break;
+      case "close":
+        playTone(320, 0.24, "triangle", 0.06, 0, 180);
+        break;
+      default:
+        break;
+    }
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    if (soundToggleButton) {
+      soundToggleButton.textContent = soundEnabled ? "Sound: On" : "Sound: Off";
+      soundToggleButton.setAttribute("aria-pressed", String(soundEnabled));
+    }
+    if (soundEnabled) {
+      ensureAudioContext();
+      playSound("select");
+    }
+  }
 
   function getLevelMeta(levelId) {
     return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
@@ -356,6 +449,7 @@
   function completeCurrentLevel() {
     lastLevelReward = 500 + Math.max(0, 300 - levelMoves * 25);
     totalScore += lastLevelReward;
+    playSound("win");
     if (currentLevel >= LEVELS.length) {
       setState(GameState.VICTORY);
     } else {
@@ -441,6 +535,9 @@
         if (stone) {
           stone.currentOrientation = activeRotation.targetOrientation;
           stone.displayAngle = activeRotation.targetOrientation;
+          if (isRuneAligned(stone)) {
+            playSound("aligned");
+          }
         }
         activeRotation = null;
         updateHudSelection();
@@ -450,6 +547,7 @@
           gateState = GateState.UNLOCKING;
           gateTimer = 0;
           gateOpenProgress = 0;
+          playSound("gateOpen");
           updateHudSelection();
         }
       }
@@ -942,8 +1040,14 @@
   startButton.addEventListener("click", () => startLevel(1));
   openLevelSelectButton.addEventListener("click", () => setState(GameState.LEVEL_SELECT));
   pauseButton.addEventListener("click", () => {
-    if (currentState === GameState.PLAYING) setState(GameState.PAUSED);
+    if (currentState === GameState.PLAYING) {
+      playSound("close");
+      setState(GameState.PAUSED);
+    }
   });
+  if (soundToggleButton) {
+    soundToggleButton.addEventListener("click", toggleSound);
+  }
   if (replayTutorialButton) {
     replayTutorialButton.addEventListener("click", showTutorial);
   }
@@ -995,6 +1099,7 @@
     const nextOrientation = getNextValidOrientation(stone);
     if (nextOrientation !== null) {
       levelMoves += 1;
+      playSound("rotate");
       const startAngle = stone.currentOrientation;
       const step = getShortestPositiveStep(startAngle, nextOrientation);
       activeRotation = {
@@ -1006,6 +1111,8 @@
         targetOrientation: nextOrientation,
       };
       selectFlashTimer = 0.24;
+    } else {
+      playSound("invalid");
     }
     updateHudSelection();
   }
