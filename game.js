@@ -4,13 +4,36 @@
   const startButton = document.getElementById("startButton");
   const statusText = document.getElementById("statusText");
 
+  const PALETTE = {
+    skyTop: "#090d1a",
+    skyMid: "#131c36",
+    skyHorizon: "#232f4f",
+    moonCore: "#f5e6c8",
+    moonHalo: "rgba(130, 198, 255, 0.22)",
+    mountainFar: "#121a30",
+    mountainNear: "#0f1526",
+    mist: "rgba(120, 155, 210, 0.12)",
+    stoneDark: "#161b29",
+    stoneMid: "#242c40",
+    stoneLight: "#36415c",
+    stoneEdge: "#4c5b7d",
+    platformTop: "#2c354b",
+    platformFace: "#1a2030",
+    runeCyan: "#64d2ff",
+    runeGold: "#e5b869",
+    windowGlow: "#ffd98a",
+  };
+
   let width = 0;
   let height = 0;
   let dpr = 1;
-  let particles = [];
   let time = 0;
   let lastTimestamp = 0;
-  const MAX_DT = 0.05; // Clamp delta time to 50ms to avoid large jumps on tab switch
+  const MAX_DT = 0.05;
+
+  let stars = [];
+  let clouds = [];
+  let particles = [];
 
   function resizeCanvas() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -23,131 +46,334 @@
     canvas.style.height = `${height}px`;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    initParticles();
+    initSceneObjects();
   }
 
-  function initParticles() {
-    const count = Math.max(24, Math.min(70, Math.floor((width * height) / 22000)));
-    particles = Array.from({ length: count }, () => ({
+  function initSceneObjects() {
+    const starCount = Math.max(40, Math.min(120, Math.floor((width * height) / 14000)));
+    stars = Array.from({ length: starCount }, () => ({
       x: Math.random() * width,
-      y: Math.random() * height,
-      radius: 1 + Math.random() * 2.2,
-      speedY: 12 + Math.random() * 26, // pixels per second
-      drift: (Math.random() - 0.5) * 16, // pixels per second
+      y: Math.random() * height * 0.62,
+      r: 0.7 + Math.random() * 1.4,
+      twinkleSpeed: 1 + Math.random() * 2.5,
       phase: Math.random() * Math.PI * 2,
     }));
+
+    clouds = Array.from({ length: 6 }, (_, i) => ({
+      x: (i / 6) * width + Math.random() * 120,
+      y: height * (0.14 + Math.random() * 0.24),
+      w: 160 + Math.random() * 180,
+      h: 26 + Math.random() * 24,
+      speed: 6 + Math.random() * 8,
+      alpha: 0.06 + Math.random() * 0.06,
+    }));
+
+    const particleCount = Math.max(28, Math.min(72, Math.floor((width * height) / 20000)));
+    particles = Array.from({ length: particleCount }, () => {
+      const isRuneMote = Math.random() > 0.3;
+      return {
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: isRuneMote ? 1.2 + Math.random() * 2.2 : 0.8 + Math.random() * 1.6,
+        speedY: isRuneMote ? 16 + Math.random() * 28 : 6 + Math.random() * 12,
+        drift: (Math.random() - 0.5) * 18,
+        phase: Math.random() * Math.PI * 2,
+        kind: isRuneMote ? "rune" : "ember",
+      };
+    });
   }
 
   function update(dt) {
     time += dt;
 
+    for (const c of clouds) {
+      c.x += c.speed * dt;
+      if (c.x - c.w > width + 40) {
+        c.x = -c.w - 40;
+      }
+    }
+
     for (const p of particles) {
       p.y -= p.speedY * dt;
-      p.x += (p.drift + Math.sin(time + p.phase) * 9) * dt;
+      p.x += (p.drift + Math.sin(time * 1.1 + p.phase) * 10) * dt;
 
-      if (p.y < -10) {
+      if (p.y < -12) {
         p.y = height + 10;
         p.x = Math.random() * width;
       }
-      if (p.x < -10) p.x = width + 10;
-      if (p.x > width + 10) p.x = -10;
+      if (p.x < -12) p.x = width + 12;
+      if (p.x > width + 12) p.x = -12;
     }
   }
 
   function drawSky() {
-    const gradient = ctx.createLinearGradient(0, 0, 0, height);
-    gradient.addColorStop(0, "#0b0f1c");
-    gradient.addColorStop(0.55, "#151d36");
-    gradient.addColorStop(1, "#0d111d");
-    ctx.fillStyle = gradient;
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, PALETTE.skyTop);
+    grad.addColorStop(0.5, PALETTE.skyMid);
+    grad.addColorStop(0.82, PALETTE.skyHorizon);
+    grad.addColorStop(1, "#0d1220");
+    ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle moon glow
+    // Stars
+    for (const s of stars) {
+      const a = 0.25 + (Math.sin(time * s.twinkleSpeed + s.phase) + 1) * 0.35;
+      ctx.fillStyle = `rgba(235, 244, 255, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Moon and halo
     const moonX = width * 0.5;
-    const moonY = height * 0.28;
-    const moonRadius = Math.min(width, height) * 0.18;
-    const moonGlow = ctx.createRadialGradient(
-      moonX,
-      moonY,
-      moonRadius * 0.1,
-      moonX,
-      moonY,
-      moonRadius * 2.2
-    );
-    moonGlow.addColorStop(0, "rgba(100, 210, 255, 0.18)");
-    moonGlow.addColorStop(0.5, "rgba(229, 184, 105, 0.06)");
-    moonGlow.addColorStop(1, "rgba(11, 15, 28, 0)");
-    ctx.fillStyle = moonGlow;
+    const moonY = height * 0.24;
+    const moonR = Math.max(28, Math.min(width, height) * 0.065);
+
+    const halo = ctx.createRadialGradient(moonX, moonY, moonR * 0.5, moonX, moonY, moonR * 5.2);
+    halo.addColorStop(0, PALETTE.moonHalo);
+    halo.addColorStop(0.45, "rgba(229, 184, 105, 0.08)");
+    halo.addColorStop(1, "rgba(13, 18, 32, 0)");
+    ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(moonX, moonY, moonRadius * 2.2, 0, Math.PI * 2);
+    ctx.arc(moonX, moonY, moonR * 5.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = PALETTE.moonCore;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle clouds
+    for (const c of clouds) {
+      ctx.fillStyle = `rgba(170, 200, 240, ${c.alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, c.w * 0.5, c.h * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawMountains() {
+    // Far ridge
+    ctx.fillStyle = PALETTE.mountainFar;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    ctx.lineTo(0, height * 0.68);
+    ctx.lineTo(width * 0.16, height * 0.56);
+    ctx.lineTo(width * 0.34, height * 0.65);
+    ctx.lineTo(width * 0.52, height * 0.53);
+    ctx.lineTo(width * 0.72, height * 0.63);
+    ctx.lineTo(width * 0.88, height * 0.55);
+    ctx.lineTo(width, height * 0.66);
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Atmospheric mist band
+    const mistGrad = ctx.createLinearGradient(0, height * 0.55, 0, height * 0.84);
+    mistGrad.addColorStop(0, "rgba(120, 155, 210, 0)");
+    mistGrad.addColorStop(0.5, PALETTE.mist);
+    mistGrad.addColorStop(1, "rgba(13, 18, 32, 0)");
+    ctx.fillStyle = mistGrad;
+    ctx.fillRect(0, height * 0.55, width, height * 0.29);
+
+    // Near ridge
+    ctx.fillStyle = PALETTE.mountainNear;
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    ctx.lineTo(0, height * 0.75);
+    ctx.lineTo(width * 0.22, height * 0.66);
+    ctx.lineTo(width * 0.48, height * 0.72);
+    ctx.lineTo(width * 0.78, height * 0.64);
+    ctx.lineTo(width, height * 0.74);
+    ctx.lineTo(width, height);
+    ctx.closePath();
     ctx.fill();
   }
 
-  function drawCastleSilhouette() {
-    const baseY = height;
+  function drawStoneBlock(x, y, w, h, color, borderColor) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+    if (borderColor) {
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    }
+  }
+
+  function drawCastleBackdrop() {
     const centerX = width * 0.5;
-    const scale = Math.min(width / 900, height / 620, 1.3);
+    const baseY = height * 0.83;
+    const scale = Math.min(width / 960, height / 640, 1.25);
 
     ctx.save();
     ctx.translate(centerX, baseY);
     ctx.scale(scale, scale);
 
-    ctx.fillStyle = "#090c14";
-
-    // Outer ground hill
+    // Rocky foundation under castle
+    ctx.fillStyle = PALETTE.stoneDark;
     ctx.beginPath();
-    ctx.moveTo(-520, 0);
-    ctx.quadraticCurveTo(0, -140, 520, 0);
+    ctx.moveTo(-320, 0);
+    ctx.lineTo(-270, -34);
+    ctx.lineTo(270, -34);
+    ctx.lineTo(320, 0);
     ctx.closePath();
     ctx.fill();
 
-    // Main keep
-    ctx.fillRect(-110, -250, 220, 250);
+    // Outer turrets
+    drawStoneBlock(-260, -185, 58, 155, PALETTE.stoneDark, "rgba(76, 91, 125, 0.25)");
+    drawStoneBlock(202, -185, 58, 155, PALETTE.stoneDark, "rgba(76, 91, 125, 0.25)");
 
-    // Left and right towers
-    ctx.fillRect(-190, -210, 72, 210);
-    ctx.fillRect(118, -210, 72, 210);
+    // Curtain walls
+    drawStoneBlock(-202, -145, 76, 115, PALETTE.stoneMid, "rgba(76, 91, 125, 0.28)");
+    drawStoneBlock(126, -145, 76, 115, PALETTE.stoneMid, "rgba(76, 91, 125, 0.28)");
 
-    // Far outer turrets
-    ctx.fillRect(-248, -150, 48, 150);
-    ctx.fillRect(200, -150, 48, 150);
+    // Main twin towers
+    drawStoneBlock(-186, -245, 76, 215, PALETTE.stoneMid, "rgba(76, 91, 125, 0.32)");
+    drawStoneBlock(110, -245, 76, 215, PALETTE.stoneMid, "rgba(76, 91, 125, 0.32)");
 
-    // Battlements on main keep
-    for (let x = -110; x <= 92; x += 28) {
-      ctx.fillRect(x, -268, 18, 18);
+    // Central keep
+    drawStoneBlock(-112, -285, 224, 255, PALETTE.stoneLight, "rgba(96, 116, 158, 0.35)");
+
+    // Subtle stone course lines on central keep
+    ctx.strokeStyle = "rgba(12, 16, 28, 0.35)";
+    ctx.lineWidth = 1;
+    for (let y = -255; y < -40; y += 26) {
+      ctx.beginPath();
+      ctx.moveTo(-112, y);
+      ctx.lineTo(112, y);
+      ctx.stroke();
     }
 
-    // Tower spires
+    // Battlements on keep
+    for (let x = -112; x <= 94; x += 28) {
+      drawStoneBlock(x, -304, 18, 20, PALETTE.stoneLight, "rgba(96, 116, 158, 0.35)");
+    }
+
+    // Tower roofs (spires)
+    ctx.fillStyle = "#111728";
+    const drawSpire = (cx, topY, baseW, h) => {
+      ctx.beginPath();
+      ctx.moveTo(cx - baseW / 2, topY + h);
+      ctx.lineTo(cx, topY);
+      ctx.lineTo(cx + baseW / 2, topY + h);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawSpire(-148, -328, 88, 84);
+    drawSpire(148, -328, 88, 84);
+    drawSpire(-231, -238, 68, 54);
+    drawSpire(231, -238, 68, 54);
+
+    // Arched glowing gate
+    const gatePulse = 0.5 + Math.sin(time * 1.6) * 0.14;
+    ctx.fillStyle = `rgba(100, 210, 255, ${gatePulse})`;
     ctx.beginPath();
-    ctx.moveTo(-196, -210);
-    ctx.lineTo(-154, -290);
-    ctx.lineTo(-112, -210);
+    ctx.arc(0, -82, 26, Math.PI, 0);
+    ctx.lineTo(26, -30);
+    ctx.lineTo(-26, -30);
     ctx.closePath();
     ctx.fill();
 
-    ctx.beginPath();
-    ctx.moveTo(112, -210);
-    ctx.lineTo(154, -290);
-    ctx.lineTo(196, -210);
-    ctx.closePath();
-    ctx.fill();
+    // Glowing arched windows
+    const drawWindow = (x, y, w, h, color) => {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0);
+      ctx.lineTo(x + w, y + h);
+      ctx.lineTo(x, y + h);
+      ctx.closePath();
+      ctx.fill();
+    };
 
-    // Glowing rune windows
-    const pulse = 0.55 + Math.sin(time * 2) * 0.2;
-    ctx.fillStyle = `rgba(100, 210, 255, ${pulse})`;
-    ctx.fillRect(-12, -205, 24, 38);
-    ctx.fillRect(-162, -165, 16, 26);
-    ctx.fillRect(146, -165, 16, 26);
+    const warmAlpha = 0.72 + Math.sin(time * 2.1) * 0.12;
+    drawWindow(-14, -232, 28, 46, `rgba(255, 217, 138, ${warmAlpha})`);
+    drawWindow(-74, -210, 18, 32, `rgba(255, 217, 138, ${warmAlpha * 0.8})`);
+    drawWindow(56, -210, 18, 32, `rgba(255, 217, 138, ${warmAlpha * 0.8})`);
+    drawWindow(-156, -195, 16, 28, `rgba(100, 210, 255, ${gatePulse + 0.15})`);
+    drawWindow(140, -195, 16, 28, `rgba(100, 210, 255, ${gatePulse + 0.15})`);
 
     ctx.restore();
   }
 
+  function drawRunePlatform() {
+    const platH = Math.max(84, Math.min(132, height * 0.17));
+    const platTopY = height - platH;
+    const platW = Math.min(width * 0.92, 1080);
+    const platX = (width - platW) * 0.5;
+
+    // Soft upward rune aura from platform edge
+    const aura = ctx.createLinearGradient(0, platTopY - 46, 0, platTopY + 12);
+    aura.addColorStop(0, "rgba(100, 210, 255, 0)");
+    aura.addColorStop(1, "rgba(100, 210, 255, 0.16)");
+    ctx.fillStyle = aura;
+    ctx.fillRect(platX, platTopY - 46, platW, 58);
+
+    // Top stone slab
+    ctx.fillStyle = PALETTE.platformTop;
+    ctx.fillRect(platX, platTopY, platW, 18);
+    ctx.fillStyle = PALETTE.stoneEdge;
+    ctx.fillRect(platX, platTopY, platW, 3);
+
+    // Front stone face
+    ctx.fillStyle = PALETTE.platformFace;
+    ctx.fillRect(platX + 12, platTopY + 18, platW - 24, platH - 18);
+
+    // Carved block dividers
+    const blockCount = Math.max(5, Math.floor(platW / 120));
+    const blockW = (platW - 24) / blockCount;
+    ctx.strokeStyle = "rgba(9, 13, 26, 0.7)";
+    ctx.lineWidth = 2;
+
+    const runePulse = 0.55 + Math.sin(time * 2.4) * 0.3;
+    for (let i = 0; i < blockCount; i++) {
+      const bx = platX + 12 + i * blockW;
+      ctx.strokeRect(bx, platTopY + 18, blockW, platH - 18);
+
+      // Carved glowing rune sigil in each stone block
+      const cx = bx + blockW * 0.5;
+      const cy = platTopY + 18 + (platH - 18) * 0.45;
+      const s = Math.min(12, blockW * 0.14);
+
+      ctx.strokeStyle = `rgba(100, 210, 255, ${runePulse.toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (i % 3 === 0) {
+        // Diamond rune
+        ctx.moveTo(cx, cy - s);
+        ctx.lineTo(cx + s * 0.7, cy);
+        ctx.lineTo(cx, cy + s);
+        ctx.lineTo(cx - s * 0.7, cy);
+        ctx.closePath();
+      } else if (i % 3 === 1) {
+        // Vertical staff rune
+        ctx.moveTo(cx, cy - s);
+        ctx.lineTo(cx, cy + s);
+        ctx.moveTo(cx - s * 0.6, cy - s * 0.2);
+        ctx.lineTo(cx, cy - s * 0.8);
+        ctx.lineTo(cx + s * 0.6, cy - s * 0.2);
+      } else {
+        // Crossed chevron rune
+        ctx.moveTo(cx - s * 0.6, cy - s * 0.7);
+        ctx.lineTo(cx + s * 0.6, cy + s * 0.7);
+        ctx.moveTo(cx + s * 0.6, cy - s * 0.7);
+        ctx.lineTo(cx - s * 0.6, cy + s * 0.7);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(9, 13, 26, 0.7)";
+      ctx.lineWidth = 2;
+    }
+  }
+
   function drawParticles() {
     for (const p of particles) {
-      const alpha = 0.25 + (Math.sin(time * 1.8 + p.phase) + 1) * 0.3;
-      ctx.fillStyle = `rgba(100, 210, 255, ${alpha.toFixed(3)})`;
+      const alpha = 0.25 + (Math.sin(time * 2 + p.phase) + 1) * 0.32;
+      ctx.fillStyle =
+        p.kind === "rune"
+          ? `rgba(100, 210, 255, ${alpha.toFixed(3)})`
+          : `rgba(229, 184, 105, ${(alpha * 0.85).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -155,8 +381,10 @@
   function render() {
     ctx.clearRect(0, 0, width, height);
     drawSky();
+    drawMountains();
+    drawCastleBackdrop();
     drawParticles();
-    drawCastleSilhouette();
+    drawRunePlatform();
   }
 
   function loop(timestamp) {
