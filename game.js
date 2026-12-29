@@ -12,11 +12,87 @@
     VICTORY: "VICTORY",
   });
 
+  const RUNE_SYMBOLS = Object.freeze(["diamond", "staff", "chevron", "trident", "spiral"]);
+  const DEFAULT_ORIENTATIONS = Object.freeze([0, 90, 180, 270]);
+
   const LEVELS = Object.freeze([
-    { id: 1, name: "Outer Courtyard" },
-    { id: 2, name: "Rune Library" },
-    { id: 3, name: "Sanctum Keep" },
+    {
+      id: 1,
+      name: "Outer Courtyard",
+      runes: [
+        { symbol: "diamond", currentOrientation: 90, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "staff", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "chevron", currentOrientation: 0, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: true },
+        { symbol: "trident", currentOrientation: 270, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "spiral", currentOrientation: 90, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+      ],
+    },
+    {
+      id: 2,
+      name: "Rune Library",
+      runes: [
+        { symbol: "staff", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "spiral", currentOrientation: 270, targetOrientation: 90, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "diamond", currentOrientation: 90, targetOrientation: 0, allowedOrientations: [0, 180], locked: false },
+        { symbol: "chevron", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "trident", currentOrientation: 0, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: true },
+        { symbol: "diamond", currentOrientation: 90, targetOrientation: 180, allowedOrientations: [0, 90, 180, 270], locked: false },
+      ],
+    },
+    {
+      id: 3,
+      name: "Sanctum Keep",
+      runes: [
+        { symbol: "trident", currentOrientation: 90, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "chevron", currentOrientation: 270, targetOrientation: 90, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "spiral", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "diamond", currentOrientation: 0, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: true },
+        { symbol: "staff", currentOrientation: 90, targetOrientation: 180, allowedOrientations: [0, 90, 180, 270], locked: false },
+        { symbol: "chevron", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
+      ],
+    },
   ]);
+
+  // Reusable rune stone data factory (kept separate from rendering)
+  function createRuneStone({
+    id,
+    x = 0,
+    y = 0,
+    width = 100,
+    height = 100,
+    symbol = "diamond",
+    currentOrientation = 0,
+    targetOrientation = 0,
+    allowedOrientations = DEFAULT_ORIENTATIONS,
+    locked = false,
+  }) {
+    return {
+      id,
+      x,
+      y,
+      w: width,
+      h: height,
+      cx: x + width * 0.5,
+      cy: y + height * 0.45,
+      symbol: RUNE_SYMBOLS.includes(symbol) ? symbol : "diamond",
+      currentOrientation,
+      targetOrientation,
+      allowedOrientations: [...allowedOrientations],
+      locked: Boolean(locked),
+    };
+  }
+
+  function rotateRuneStone(stone) {
+    if (!stone || stone.locked || stone.allowedOrientations.length === 0) return false;
+    const idx = stone.allowedOrientations.indexOf(stone.currentOrientation);
+    const nextIdx = idx === -1 ? 0 : (idx + 1) % stone.allowedOrientations.length;
+    stone.currentOrientation = stone.allowedOrientations[nextIdx];
+    return true;
+  }
+
+  function isRuneAligned(stone) {
+    return stone.currentOrientation === stone.targetOrientation;
+  }
 
   const PALETTE = {
     skyTop: "#090d1a",
@@ -84,13 +160,51 @@
     return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
   }
 
+  function buildRuneStonesForLevel(levelId) {
+    const meta = getLevelMeta(levelId);
+    runeSlots = meta.runes.map((def, idx) =>
+      createRuneStone({
+        id: `lvl${meta.id}-rune-${idx + 1}`,
+        symbol: def.symbol,
+        currentOrientation: def.currentOrientation,
+        targetOrientation: def.targetOrientation,
+        allowedOrientations: def.allowedOrientations,
+        locked: def.locked,
+      })
+    );
+    focusedSlotIndex = 0;
+    selectedSlotIndex = -1;
+    hoveredSlotIndex = -1;
+    layoutRuneStones();
+  }
+
+  function layoutRuneStones() {
+    if (runeSlots.length === 0) return;
+    const platH = Math.max(84, Math.min(132, height * 0.17));
+    const platTopY = height - platH;
+    const platW = Math.min(width * 0.92, 1080);
+    const platX = (width - platW) * 0.5;
+    const innerX = platX + 12;
+    const innerY = platTopY + 18;
+    const innerH = platH - 18;
+    const blockW = (platW - 24) / runeSlots.length;
+
+    runeSlots.forEach((stone, i) => {
+      stone.x = innerX + i * blockW;
+      stone.y = innerY;
+      stone.w = blockW;
+      stone.h = innerH;
+      stone.cx = stone.x + blockW * 0.5;
+      stone.cy = stone.y + innerH * 0.48;
+    });
+  }
+
   function updateHudSelection() {
     if (!hudSelection) return;
-    if (selectedSlotIndex >= 0) {
-      hudSelection.textContent = `Rune ${selectedSlotIndex + 1} Active`;
-    } else {
-      hudSelection.textContent = `Rune ${focusedSlotIndex + 1}`;
-    }
+    const stone = runeSlots[focusedSlotIndex];
+    if (!stone) return;
+    const status = stone.locked ? "Locked" : `${stone.currentOrientation}°`;
+    hudSelection.textContent = `${stone.id} (${status})`;
   }
 
   function setState(nextState) {
@@ -123,6 +237,7 @@
 
   function startLevel(levelId) {
     currentLevel = Math.max(1, Math.min(LEVELS.length, levelId));
+    buildRuneStonesForLevel(currentLevel);
     setState(GameState.PLAYING);
   }
 
@@ -146,6 +261,7 @@
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     initSceneObjects();
+    layoutRuneStones();
   }
 
   function initSceneObjects() {
@@ -381,6 +497,118 @@
     ctx.restore();
   }
 
+  function drawRuneSymbol(symbol, size) {
+    ctx.beginPath();
+    switch (symbol) {
+      case "diamond":
+        ctx.moveTo(0, -size);
+        ctx.lineTo(size * 0.72, 0);
+        ctx.lineTo(0, size);
+        ctx.lineTo(-size * 0.72, 0);
+        ctx.closePath();
+        ctx.moveTo(0, -size * 0.45);
+        ctx.lineTo(0, size * 0.45);
+        break;
+      case "staff":
+        ctx.moveTo(0, -size);
+        ctx.lineTo(0, size);
+        ctx.moveTo(-size * 0.58, -size * 0.25);
+        ctx.lineTo(0, -size * 0.85);
+        ctx.lineTo(size * 0.58, -size * 0.25);
+        ctx.moveTo(-size * 0.42, size * 0.35);
+        ctx.lineTo(size * 0.42, size * 0.35);
+        break;
+      case "chevron":
+        ctx.moveTo(-size * 0.62, -size * 0.72);
+        ctx.lineTo(size * 0.62, size * 0.72);
+        ctx.moveTo(size * 0.62, -size * 0.72);
+        ctx.lineTo(-size * 0.62, size * 0.72);
+        ctx.moveTo(-size * 0.38, -size * 0.85);
+        ctx.lineTo(size * 0.38, -size * 0.85);
+        break;
+      case "trident":
+        ctx.moveTo(0, -size);
+        ctx.lineTo(0, size);
+        ctx.moveTo(-size * 0.6, -size * 0.35);
+        ctx.lineTo(-size * 0.6, size * 0.05);
+        ctx.lineTo(size * 0.6, size * 0.05);
+        ctx.lineTo(size * 0.6, -size * 0.35);
+        break;
+      case "spiral":
+        ctx.arc(0, 0, size * 0.72, -Math.PI * 0.5, Math.PI * 1.15);
+        ctx.moveTo(0, -size * 0.95);
+        ctx.lineTo(0, -size * 0.45);
+        ctx.moveTo(-size * 0.32, 0);
+        ctx.lineTo(size * 0.32, 0);
+        break;
+      default:
+        ctx.arc(0, 0, size * 0.55, 0, Math.PI * 2);
+        break;
+    }
+    ctx.stroke();
+  }
+
+  function drawRuneStone(stone, index, runePulse) {
+    const isFocused = currentState === GameState.PLAYING && index === focusedSlotIndex;
+    const isHovered = currentState === GameState.PLAYING && index === hoveredSlotIndex;
+    const isSelected = currentState === GameState.PLAYING && index === selectedSlotIndex;
+    const aligned = isRuneAligned(stone);
+
+    if (isFocused || isHovered || isSelected || aligned) {
+      ctx.fillStyle = stone.locked
+        ? "rgba(154, 167, 194, 0.1)"
+        : isSelected
+          ? "rgba(229, 184, 105, 0.22)"
+          : isHovered
+            ? "rgba(100, 210, 255, 0.16)"
+            : aligned
+              ? "rgba(100, 210, 255, 0.12)"
+              : "rgba(100, 210, 255, 0.09)";
+      ctx.fillRect(stone.x + 2, stone.y + 2, stone.w - 4, stone.h - 4);
+    }
+
+    ctx.strokeStyle = isSelected
+      ? "rgba(229, 184, 105, 0.9)"
+      : isFocused || isHovered
+        ? "rgba(100, 210, 255, 0.85)"
+        : stone.locked
+          ? "rgba(154, 167, 194, 0.38)"
+          : "rgba(9, 13, 26, 0.7)";
+    ctx.lineWidth = isSelected || isFocused || isHovered ? 2.5 : 2;
+    ctx.strokeRect(stone.x, stone.y, stone.w, stone.h);
+
+    const size = Math.min(14, stone.w * 0.16, stone.h * 0.26);
+    ctx.save();
+    ctx.translate(stone.cx, stone.cy);
+    ctx.rotate((stone.currentOrientation * Math.PI) / 180);
+
+    ctx.strokeStyle = stone.locked
+      ? "#9aa7c2"
+      : isSelected
+        ? "#ffd98a"
+        : aligned
+          ? "#7cf0ff"
+          : isFocused || isHovered
+            ? "#8be3ff"
+            : `rgba(100, 210, 255, ${runePulse.toFixed(3)})`;
+    ctx.lineWidth = isSelected || isFocused || isHovered ? 2.4 : 1.7;
+    drawRuneSymbol(stone.symbol, size);
+    ctx.restore();
+
+    // Small lock indicator badge for locked stones
+    if (stone.locked) {
+      ctx.save();
+      ctx.fillStyle = "rgba(229, 184, 105, 0.85)";
+      ctx.fillRect(stone.x + stone.w - 16, stone.y + 8, 8, 7);
+      ctx.strokeStyle = "rgba(229, 184, 105, 0.85)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(stone.x + stone.w - 12, stone.y + 8, 3, Math.PI, 0);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawRunePlatform() {
     const platH = Math.max(84, Math.min(132, height * 0.17));
     const platTopY = height - platH;
@@ -401,70 +629,9 @@
     ctx.fillStyle = PALETTE.platformFace;
     ctx.fillRect(platX + 12, platTopY + 18, platW - 24, platH - 18);
 
-    const blockCount = Math.max(5, Math.floor(platW / 120));
-    const blockW = (platW - 24) / blockCount;
     const runePulse = 0.55 + Math.sin(time * 2.4) * 0.3;
+    runeSlots.forEach((stone, i) => drawRuneStone(stone, i, runePulse));
 
-    runeSlots = [];
-    for (let i = 0; i < blockCount; i++) {
-      const bx = platX + 12 + i * blockW;
-      const by = platTopY + 18;
-      const bh = platH - 18;
-      const cx = bx + blockW * 0.5;
-      const cy = by + bh * 0.45;
-      runeSlots.push({ index: i, x: bx, y: by, w: blockW, h: bh, cx, cy });
-
-      const isFocused = currentState === GameState.PLAYING && i === focusedSlotIndex;
-      const isHovered = currentState === GameState.PLAYING && i === hoveredSlotIndex;
-      const isSelected = currentState === GameState.PLAYING && i === selectedSlotIndex;
-
-      if (isFocused || isHovered || isSelected) {
-        ctx.fillStyle = isSelected
-          ? "rgba(229, 184, 105, 0.22)"
-          : isHovered
-            ? "rgba(100, 210, 255, 0.16)"
-            : "rgba(100, 210, 255, 0.1)";
-        ctx.fillRect(bx + 2, by + 2, blockW - 4, bh - 4);
-      }
-
-      ctx.strokeStyle = isSelected
-        ? "rgba(229, 184, 105, 0.9)"
-        : isFocused || isHovered
-          ? "rgba(100, 210, 255, 0.85)"
-          : "rgba(9, 13, 26, 0.7)";
-      ctx.lineWidth = isSelected || isFocused || isHovered ? 2.5 : 2;
-      ctx.strokeRect(bx, by, blockW, bh);
-
-      const s = Math.min(12, blockW * 0.14);
-      ctx.strokeStyle = isSelected
-        ? "#ffd98a"
-        : isFocused || isHovered
-          ? "#8be3ff"
-          : `rgba(100, 210, 255, ${runePulse.toFixed(3)})`;
-      ctx.lineWidth = isSelected || isFocused || isHovered ? 2.4 : 1.6;
-      ctx.beginPath();
-      if (i % 3 === 0) {
-        ctx.moveTo(cx, cy - s);
-        ctx.lineTo(cx + s * 0.7, cy);
-        ctx.lineTo(cx, cy + s);
-        ctx.lineTo(cx - s * 0.7, cy);
-        ctx.closePath();
-      } else if (i % 3 === 1) {
-        ctx.moveTo(cx, cy - s);
-        ctx.lineTo(cx, cy + s);
-        ctx.moveTo(cx - s * 0.6, cy - s * 0.2);
-        ctx.lineTo(cx, cy - s * 0.8);
-        ctx.lineTo(cx + s * 0.6, cy - s * 0.2);
-      } else {
-        ctx.moveTo(cx - s * 0.6, cy - s * 0.7);
-        ctx.lineTo(cx + s * 0.6, cy + s * 0.7);
-        ctx.moveTo(cx + s * 0.6, cy - s * 0.7);
-        ctx.lineTo(cx - s * 0.6, cy + s * 0.7);
-      }
-      ctx.stroke();
-    }
-
-    // Clamp focus index if viewport resized to fewer blocks
     if (focusedSlotIndex >= runeSlots.length && runeSlots.length > 0) {
       focusedSlotIndex = runeSlots.length - 1;
     }
@@ -589,14 +756,17 @@
   });
 
   function getSlotAt(x, y) {
-    return runeSlots.find((s) => x >= s.x && x <= s.x + s.w && y >= s.y - 36 && y <= s.y + s.h);
+    return runeSlots.findIndex((s) => x >= s.x && x <= s.x + s.w && y >= s.y - 36 && y <= s.y + s.h);
   }
 
   function selectRuneSlot(index) {
     if (index < 0 || index >= runeSlots.length) return;
     focusedSlotIndex = index;
     selectedSlotIndex = index;
-    selectFlashTimer = 0.28;
+    const rotated = rotateRuneStone(runeSlots[index]);
+    if (rotated) {
+      selectFlashTimer = 0.28;
+    }
     updateHudSelection();
   }
 
@@ -608,10 +778,10 @@
     const y = event.clientY - rect.top;
     pointerPos = { x, y, active: true };
 
-    const slot = getSlotAt(x, y);
-    if (slot) {
-      hoveredSlotIndex = slot.index;
-      focusedSlotIndex = slot.index;
+    const slotIdx = getSlotAt(x, y);
+    if (slotIdx >= 0) {
+      hoveredSlotIndex = slotIdx;
+      focusedSlotIndex = slotIdx;
       updateHudSelection();
     } else {
       hoveredSlotIndex = -1;
@@ -630,9 +800,9 @@
     const y = event.clientY - rect.top;
     pointerPos = { x, y, active: true };
 
-    const slot = getSlotAt(x, y);
-    if (slot) {
-      selectRuneSlot(slot.index);
+    const slotIdx = getSlotAt(x, y);
+    if (slotIdx >= 0) {
+      selectRuneSlot(slotIdx);
     }
   });
 
@@ -665,6 +835,7 @@
 
   // Initialize
   resizeCanvas();
+  buildRuneStonesForLevel(currentLevel);
   setState(GameState.TITLE);
 
   // Expose minimal debug hooks for testing end-states before gameplay is added
