@@ -9,6 +9,8 @@
   let dpr = 1;
   let particles = [];
   let time = 0;
+  let lastTimestamp = 0;
+  const MAX_DT = 0.05; // Clamp delta time to 50ms to avoid large jumps on tab switch
 
   function resizeCanvas() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -30,10 +32,26 @@
       x: Math.random() * width,
       y: Math.random() * height,
       radius: 1 + Math.random() * 2.2,
-      speedY: 0.15 + Math.random() * 0.4,
-      drift: (Math.random() - 0.5) * 0.25,
+      speedY: 12 + Math.random() * 26, // pixels per second
+      drift: (Math.random() - 0.5) * 16, // pixels per second
       phase: Math.random() * Math.PI * 2,
     }));
+  }
+
+  function update(dt) {
+    time += dt;
+
+    for (const p of particles) {
+      p.y -= p.speedY * dt;
+      p.x += (p.drift + Math.sin(time + p.phase) * 9) * dt;
+
+      if (p.y < -10) {
+        p.y = height + 10;
+        p.x = Math.random() * width;
+      }
+      if (p.x < -10) p.x = width + 10;
+      if (p.x > width + 10) p.x = -10;
+    }
   }
 
   function drawSky() {
@@ -126,16 +144,6 @@
 
   function drawParticles() {
     for (const p of particles) {
-      p.y -= p.speedY;
-      p.x += p.drift + Math.sin(time + p.phase) * 0.15;
-
-      if (p.y < -10) {
-        p.y = height + 10;
-        p.x = Math.random() * width;
-      }
-      if (p.x < -10) p.x = width + 10;
-      if (p.x > width + 10) p.x = -10;
-
       const alpha = 0.25 + (Math.sin(time * 1.8 + p.phase) + 1) * 0.3;
       ctx.fillStyle = `rgba(100, 210, 255, ${alpha.toFixed(3)})`;
       ctx.beginPath();
@@ -145,11 +153,22 @@
   }
 
   function render() {
-    time += 0.016;
+    ctx.clearRect(0, 0, width, height);
     drawSky();
     drawParticles();
     drawCastleSilhouette();
-    requestAnimationFrame(render);
+  }
+
+  function loop(timestamp) {
+    if (lastTimestamp === 0) {
+      lastTimestamp = timestamp;
+    }
+    const dt = Math.min((timestamp - lastTimestamp) / 1000, MAX_DT);
+    lastTimestamp = timestamp;
+
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
   }
 
   startButton.addEventListener("click", () => {
@@ -159,5 +178,5 @@
   window.addEventListener("resize", resizeCanvas);
 
   resizeCanvas();
-  requestAnimationFrame(render);
+  requestAnimationFrame(loop);
 })();
