@@ -400,3 +400,80 @@ body {
   text-transform: uppercase;
   color: var(--text-muted);
 }
+
+/* Clear keyboard focus rings for all controls */
+.btn:focus-visible,
+.hud-button:focus-visible,
+.level-card:focus-visible,
+.tutorial-btn:focus-visible,
+.tutorial-dismiss:focus-visible {
+  outline: 2px solid var(--accent-rune);
+  outline-offset: 2px;
+}
+
+/* Tablet layout */
+@media (max-width: 900px) {
+  .hud {
+    padding: 0.75rem 0.9rem;
+    gap: 0.5rem;
+    align-items: flex-start;
+  }
+
+  .hud-badge {
+    font-size: 0.78rem;
+    padding: 0.38rem 0.75rem;
+  }
+
+  .panel {
+    padding: 1.75rem 1.4rem;
+  }
+}
+
+/* Mobile layout: compact HUD & non-overlapping touch targets */
+@media (max-width: 640px) {
+  .hud {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.6rem 0.75rem;
+    gap: 0.45rem;
+  }
+
+  .hud-left,
+  .hud-right {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .hud-badge {
+    font-size: 0.72rem;
+    padding: 0.32rem 0.65rem;
+    letter-spacing: 0.06em;
+  }
+
+  .hud-button {
+    min-height: 36px;
+    padding: 0.45rem 0.95rem;
+    font-size: 0.74rem;
+  }
+
+  .tutorial-panel {
+    top: auto;
+    bottom: 2.8rem;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100vw - 1.5rem);
+    padding: 0.75rem 0.9rem;
+  }
+
+  .control-hint {
+    bottom: 0.5rem;
+    font-size: 0.72rem;
+    padding: 0.32rem 0.75rem;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 0.85rem 1.2rem;
+  }
+}
