@@ -36,6 +36,7 @@
     {
       id: 2,
       name: "Rune Library",
+      maxCharges: 14,
       runes: [
         { symbol: "staff", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
         { symbol: "spiral", currentOrientation: 270, targetOrientation: 90, allowedOrientations: [0, 90, 180, 270], locked: false },
@@ -179,6 +180,7 @@
   const hudLevel = document.getElementById("hudLevel");
   const hudTimer = document.getElementById("hudTimer");
   const hudMoves = document.getElementById("hudMoves");
+  const hudCharges = document.getElementById("hudCharges");
   const hudSelection = document.getElementById("hudSelection");
   const hudScore = document.getElementById("hudScore");
   const controlHint = document.getElementById("controlHint");
@@ -197,6 +199,7 @@
   const pausedLevelText = document.getElementById("pausedLevelText");
   const levelCompleteText = document.getElementById("levelCompleteText");
   const levelCompleteScore = document.getElementById("levelCompleteScore");
+  const gameOverText = document.getElementById("gameOverText");
 
   const screens = {
     [GameState.TITLE]: document.getElementById("titleScreen"),
@@ -213,6 +216,8 @@
   let levelMoves = 0;
   let levelElapsedSeconds = 0;
   let lastLevelReward = 0;
+  let maxCharges = null;
+  let remainingCharges = null;
 
   let width = 0;
   let height = 0;
@@ -412,6 +417,14 @@
     if (hudMoves) {
       hudMoves.textContent = `Moves: ${levelMoves}`;
     }
+    if (hudCharges) {
+      if (maxCharges !== null && remainingCharges !== null) {
+        hudCharges.classList.remove("hidden");
+        hudCharges.textContent = `Charges: ${remainingCharges}/${maxCharges}`;
+      } else {
+        hudCharges.classList.add("hidden");
+      }
+    }
     if (hudTimer) {
       hudTimer.textContent = formatElapsedTime(levelElapsedSeconds);
     }
@@ -475,6 +488,9 @@
 
   function startLevel(levelId) {
     currentLevel = Math.max(1, Math.min(LEVELS.length, levelId));
+    const meta = getLevelMeta(currentLevel);
+    maxCharges = typeof meta.maxCharges === "number" ? meta.maxCharges : null;
+    remainingCharges = maxCharges;
     gateState = GateState.LOCKED;
     gateTimer = 0;
     gateOpenProgress = 0;
@@ -589,6 +605,17 @@
           gateOpenProgress = 0;
           playSound("gateOpen");
           updateHudSelection();
+        } else if (
+          remainingCharges !== null &&
+          remainingCharges <= 0 &&
+          currentState === GameState.PLAYING &&
+          gateState === GateState.LOCKED
+        ) {
+          playSound("close");
+          if (gameOverText) {
+            gameOverText.textContent = "Out of rune energy charges. Try again!";
+          }
+          setState(GameState.GAME_OVER);
         }
       }
     }
@@ -1196,6 +1223,14 @@
     const stone = runeSlots[index];
     const nextOrientation = getNextValidOrientation(stone);
     if (nextOrientation !== null) {
+      // Block rune rotation when no energy charges remain
+      if (remainingCharges !== null && remainingCharges <= 0) {
+        playSound("invalid");
+        return;
+      }
+      if (remainingCharges !== null) {
+        remainingCharges -= 1;
+      }
       levelMoves += 1;
       playSound("rotate");
       const startAngle = stone.currentOrientation;
