@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rune Castle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-container">
+    <canvas id="gameCanvas" aria-label="Rune Castle game canvas"></canvas>
+
+    <section id="titleScreen" class="title-screen" aria-labelledby="gameTitle">
+      <div class="title-content">
+        <p class="eyebrow">A Dark Fantasy Adventure</p>
+        <h1 id="gameTitle" class="game-title">RUNE CASTLE</h1>
+        <p class="subtitle">Awaken the ancient stones. Claim the citadel.</p>
+        <button id="startButton" class="start-button" type="button">Enter Castle</button>
+        <p id="statusText" class="status-text" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
