@@ -41,8 +41,11 @@
         { symbol: "spiral", currentOrientation: 270, targetOrientation: 90, allowedOrientations: [0, 90, 180, 270], locked: false },
         { symbol: "diamond", currentOrientation: 90, targetOrientation: 0, allowedOrientations: [0, 180], locked: false },
         { symbol: "chevron", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: false },
-        { symbol: "trident", currentOrientation: 0, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: true },
+        { symbol: "trident", currentOrientation: 180, targetOrientation: 0, allowedOrientations: [0, 90, 180, 270], locked: true },
         { symbol: "diamond", currentOrientation: 90, targetOrientation: 180, allowedOrientations: [0, 90, 180, 270], locked: false },
+      ],
+      switches: [
+        { id: "lvl2-switch-1", label: "Unseal Trident", targetRuneId: "lvl2-rune-5", active: false },
       ],
     },
     {
@@ -107,6 +110,30 @@
 
   function isRuneAligned(stone) {
     return normalizeAngle(stone.currentOrientation) === normalizeAngle(stone.targetOrientation);
+  }
+
+  // Reusable interactive switch data factory & pure logic (separate from rendering)
+  function createLevelSwitch({ id, label = "Seal Switch", targetRuneId, active = false }) {
+    return {
+      id,
+      label,
+      targetRuneId,
+      active: Boolean(active),
+      x: 0,
+      y: 0,
+      w: 164,
+      h: 34,
+    };
+  }
+
+  function toggleSwitchState(sw, stones) {
+    if (!sw) return false;
+    sw.active = !sw.active;
+    const target = stones.find((s) => s.id === sw.targetRuneId);
+    if (target) {
+      target.locked = !sw.active;
+    }
+    return sw.active;
   }
 
   // Puzzle rule validation using pure game data (never sprite/displayAngle appearance)
@@ -200,6 +227,8 @@
   let clouds = [];
   let particles = [];
   let runeSlots = [];
+  let levelSwitches = [];
+  let hoveredSwitchIndex = -1;
   let focusedSlotIndex = 0;
   let hoveredSlotIndex = -1;
   let selectedSlotIndex = -1;
@@ -322,6 +351,8 @@
         locked: def.locked,
       })
     );
+    levelSwitches = (meta.switches || []).map((sw) => createLevelSwitch(sw));
+    hoveredSwitchIndex = -1;
     focusedSlotIndex = 0;
     selectedSlotIndex = -1;
     hoveredSlotIndex = -1;
@@ -347,6 +378,15 @@
       stone.h = innerH;
       stone.cx = stone.x + blockW * 0.5;
       stone.cy = stone.y + innerH * 0.48;
+    });
+
+    // Position level switches cleanly above the rune platform
+    levelSwitches.forEach((sw, i) => {
+      sw.w = 176;
+      sw.h = 34;
+      const totalW = levelSwitches.length * sw.w + (levelSwitches.length - 1) * 16;
+      sw.x = (width - totalW) * 0.5 + i * (sw.w + 16);
+      sw.y = platTopY - 48;
     });
   }
 
@@ -1005,6 +1045,63 @@
     }
   }
 
+  function drawLevelSwitches() {
+    if (currentState !== GameState.PLAYING || levelSwitches.length === 0) return;
+
+    levelSwitches.forEach((sw, i) => {
+      const hovered = i === hoveredSwitchIndex;
+      const target = runeSlots.find((s) => s.id === sw.targetRuneId);
+
+      // Subtle glowing tether to target rune when active
+      if (sw.active && target) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(108, 242, 204, 0.55)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(sw.x + sw.w * 0.5, sw.y + sw.h);
+        ctx.lineTo(target.cx, target.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.fillStyle = sw.active
+        ? "rgba(72, 219, 178, 0.22)"
+        : hovered
+          ? "rgba(229, 184, 105, 0.24)"
+          : "rgba(15, 21, 38, 0.85)";
+      ctx.strokeStyle = sw.active
+        ? "#6cf2cc"
+        : hovered
+          ? "#ffd98a"
+          : "rgba(229, 184, 105, 0.7)";
+      ctx.lineWidth = hovered || sw.active ? 2 : 1.5;
+
+      ctx.beginPath();
+      ctx.roundRect(sw.x, sw.y, sw.w, sw.h, 999);
+      ctx.fill();
+      ctx.stroke();
+
+      // Switch knob dot
+      const knobX = sw.active ? sw.x + sw.w - 18 : sw.x + 18;
+      const knobY = sw.y + sw.h * 0.5;
+      ctx.fillStyle = sw.active ? "#6cf2cc" : "#e5b869";
+      ctx.beginPath();
+      ctx.arc(knobX, knobY, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Label
+      ctx.fillStyle = "#f4f1ea";
+      ctx.font = "600 12px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const text = sw.active ? "Seal Open" : sw.label;
+      ctx.fillText(text, sw.x + sw.w * 0.5, sw.y + sw.h * 0.5 + 0.5);
+      ctx.restore();
+    });
+  }
+
   function render() {
     ctx.clearRect(0, 0, width, height);
     drawSky();
@@ -1012,6 +1109,7 @@
     drawCastleBackdrop();
     drawParticles();
     drawRunePlatform();
+    drawLevelSwitches();
     drawSelectionIndicator();
   }
 
@@ -1117,6 +1215,12 @@
     updateHudSelection();
   }
 
+  function getSwitchAt(x, y) {
+    return levelSwitches.findIndex(
+      (sw) => x >= sw.x && x <= sw.x + sw.w && y >= sw.y && y <= sw.y + sw.h
+    );
+  }
+
   // Pointer (mouse + touch) navigation on canvas
   canvas.addEventListener("pointermove", (event) => {
     if (currentState !== GameState.PLAYING || activeRotation) return;
@@ -1124,6 +1228,12 @@
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     pointerPos = { x, y, active: true };
+
+    hoveredSwitchIndex = getSwitchAt(x, y);
+    if (hoveredSwitchIndex >= 0) {
+      hoveredSlotIndex = -1;
+      return;
+    }
 
     const slotIdx = getSlotAt(x, y);
     if (slotIdx >= 0) {
@@ -1138,6 +1248,7 @@
   canvas.addEventListener("pointerleave", () => {
     pointerPos.active = false;
     hoveredSlotIndex = -1;
+    hoveredSwitchIndex = -1;
   });
 
   canvas.addEventListener("pointerdown", (event) => {
@@ -1146,6 +1257,14 @@
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
     pointerPos = { x, y, active: true };
+
+    const swIdx = getSwitchAt(x, y);
+    if (swIdx >= 0) {
+      const activated = toggleSwitchState(levelSwitches[swIdx], runeSlots);
+      playSound(activated ? "aligned" : "rotate");
+      updateHudSelection();
+      return;
+    }
 
     const slotIdx = getSlotAt(x, y);
     if (slotIdx >= 0) {
