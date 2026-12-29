@@ -150,6 +150,8 @@
   // UI references
   const hud = document.getElementById("hud");
   const hudLevel = document.getElementById("hudLevel");
+  const hudTimer = document.getElementById("hudTimer");
+  const hudMoves = document.getElementById("hudMoves");
   const hudSelection = document.getElementById("hudSelection");
   const hudScore = document.getElementById("hudScore");
   const controlHint = document.getElementById("controlHint");
@@ -181,6 +183,7 @@
   let currentLevel = 1;
   let totalScore = 0;
   let levelMoves = 0;
+  let levelElapsedSeconds = 0;
   let lastLevelReward = 0;
 
   let width = 0;
@@ -254,17 +257,31 @@
     });
   }
 
+  function formatElapsedTime(seconds) {
+    const whole = Math.max(0, Math.floor(seconds));
+    const mins = String(Math.floor(whole / 60)).padStart(2, "0");
+    const secs = String(whole % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
   function updateHudSelection() {
     if (!hudSelection) return;
     const stone = runeSlots[focusedSlotIndex];
     if (!stone) return;
     const result = validatePuzzleArrangement(runeSlots);
+    const remaining = result.total - result.alignedCount;
     const stateLabel = stone.locked
       ? "Locked"
       : isRuneAligned(stone)
         ? "Aligned"
         : "Misaligned";
-    hudSelection.textContent = `${result.alignedCount}/${result.total} Aligned • ${stone.id} (${stateLabel})`;
+    hudSelection.textContent = `${remaining} Left • ${stone.id} (${stateLabel})`;
+    if (hudMoves) {
+      hudMoves.textContent = `Moves: ${levelMoves}`;
+    }
+    if (hudTimer) {
+      hudTimer.textContent = formatElapsedTime(levelElapsedSeconds);
+    }
   }
 
   function setState(nextState) {
@@ -329,6 +346,7 @@
     gateTimer = 0;
     gateOpenProgress = 0;
     levelMoves = 0;
+    levelElapsedSeconds = 0;
     lastLevelReward = 0;
     tutorialVisible = currentLevel === 1 && !tutorialDismissed;
     buildRuneStonesForLevel(currentLevel);
@@ -399,6 +417,12 @@
     if (currentState === GameState.PAUSED) return;
 
     time += dt;
+    if (currentState === GameState.PLAYING && gateState === GateState.LOCKED) {
+      levelElapsedSeconds += dt;
+      if (hudTimer) {
+        hudTimer.textContent = formatElapsedTime(levelElapsedSeconds);
+      }
+    }
     if (selectFlashTimer > 0) {
       selectFlashTimer = Math.max(0, selectFlashTimer - dt);
     }
