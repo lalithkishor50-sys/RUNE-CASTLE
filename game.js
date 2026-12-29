@@ -1231,10 +1231,6 @@
     btn.addEventListener("click", () => setState(GameState.LEVEL_SELECT));
   });
 
-  function getSlotAt(x, y) {
-    return runeSlots.findIndex((s) => x >= s.x && x <= s.x + s.w && y >= s.y - 36 && y <= s.y + s.h);
-  }
-
   function selectRuneSlot(index) {
     if (activeRotation) return; // Block input during active rotation
     if (index < 0 || index >= runeSlots.length) return;
@@ -1243,7 +1239,6 @@
     const stone = runeSlots[index];
     const nextOrientation = getNextValidOrientation(stone);
     if (nextOrientation !== null) {
-      // Block rune rotation when no energy charges remain
       if (remainingCharges !== null && remainingCharges <= 0) {
         playSound("invalid");
         return;
@@ -1270,27 +1265,65 @@
     updateHudSelection();
   }
 
-  function getSwitchAt(x, y) {
-    return levelSwitches.findIndex(
-      (sw) => x >= sw.x && x <= sw.x + sw.w && y >= sw.y && y <= sw.y + sw.h
-    );
+  function isWithinCanvas(x, y) {
+    return x >= 0 && x <= width && y >= 0 && y <= height;
   }
 
-  // Pointer (mouse + touch) navigation on canvas
+  function findHitIndex(items, x, y, pad = 0) {
+    let bestIdx = -1;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (
+        x >= item.x - pad &&
+        x <= item.x + item.w + pad &&
+        y >= item.y - pad &&
+        y <= item.y + item.h + pad
+      ) {
+        const cx = item.x + item.w * 0.5;
+        const cy = item.y + item.h * 0.5;
+        const distSq = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          bestIdx = i;
+        }
+      }
+    }
+    return bestIdx;
+  }
+
+  function getSlotAt(x, y, isTouch = false) {
+    if (!isWithinCanvas(x, y)) return -1;
+    return findHitIndex(runeSlots, x, y, isTouch ? 10 : 0);
+  }
+
+  function getSwitchAt(x, y, isTouch = false) {
+    if (!isWithinCanvas(x, y)) return -1;
+    return findHitIndex(levelSwitches, x, y, isTouch ? 10 : 2);
+  }
+
+  // Pointer (mouse + touch) navigation on canvas with priority: switches > runes
   canvas.addEventListener("pointermove", (event) => {
     if (currentState !== GameState.PLAYING || activeRotation) return;
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
+    if (!isWithinCanvas(x, y)) {
+      pointerPos.active = false;
+      hoveredSwitchIndex = -1;
+      hoveredSlotIndex = -1;
+      return;
+    }
+    const isTouch = event.pointerType === "touch";
     pointerPos = { x, y, active: true };
 
-    hoveredSwitchIndex = getSwitchAt(x, y);
+    hoveredSwitchIndex = getSwitchAt(x, y, isTouch);
     if (hoveredSwitchIndex >= 0) {
       hoveredSlotIndex = -1;
       return;
     }
 
-    const slotIdx = getSlotAt(x, y);
+    const slotIdx = getSlotAt(x, y, isTouch);
     if (slotIdx >= 0) {
       hoveredSlotIndex = slotIdx;
       focusedSlotIndex = slotIdx;
@@ -1311,9 +1344,11 @@
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
+    if (!isWithinCanvas(x, y)) return;
+    const isTouch = event.pointerType === "touch";
     pointerPos = { x, y, active: true };
 
-    const swIdx = getSwitchAt(x, y);
+    const swIdx = getSwitchAt(x, y, isTouch);
     if (swIdx >= 0) {
       const activated = toggleSwitchState(levelSwitches[swIdx], runeSlots);
       playSound(activated ? "aligned" : "rotate");
@@ -1328,7 +1363,7 @@
       return;
     }
 
-    const slotIdx = getSlotAt(x, y);
+    const slotIdx = getSlotAt(x, y, isTouch);
     if (slotIdx >= 0) {
       selectRuneSlot(slotIdx);
     }
