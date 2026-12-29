@@ -46,7 +46,8 @@
         { symbol: "diamond", currentOrientation: 90, targetOrientation: 180, allowedOrientations: [0, 90, 180, 270], locked: false },
       ],
       switches: [
-        { id: "lvl2-switch-1", label: "Unseal Trident", targetRuneId: "lvl2-rune-5", active: false },
+        { id: "lvl2-switch-1", label: "Unseal Trident", targetRuneId: "lvl2-rune-5", gateRequired: false, active: false },
+        { id: "lvl2-switch-2", label: "Bridge Conduit", targetRuneId: null, gateRequired: true, active: false },
       ],
     },
     {
@@ -114,11 +115,12 @@
   }
 
   // Reusable interactive switch data factory & pure logic (separate from rendering)
-  function createLevelSwitch({ id, label = "Seal Switch", targetRuneId, active = false }) {
+  function createLevelSwitch({ id, label = "Seal Switch", targetRuneId = null, gateRequired = false, active = false }) {
     return {
       id,
       label,
       targetRuneId,
+      gateRequired: Boolean(gateRequired),
       active: Boolean(active),
       x: 0,
       y: 0,
@@ -130,11 +132,29 @@
   function toggleSwitchState(sw, stones) {
     if (!sw) return false;
     sw.active = !sw.active;
-    const target = stones.find((s) => s.id === sw.targetRuneId);
-    if (target) {
-      target.locked = !sw.active;
+    if (sw.targetRuneId) {
+      const target = stones.find((s) => s.id === sw.targetRuneId);
+      if (target) {
+        target.locked = !sw.active;
+      }
     }
     return sw.active;
+  }
+
+  // Combined validation of rune orientations + environmental switch dependencies (data only)
+  function validateLevelConditions(stones, switches = []) {
+    const runeResult = validatePuzzleArrangement(stones);
+    const pendingSwitchIds = switches
+      .filter((sw) => sw.gateRequired && !sw.active)
+      .map((sw) => sw.id);
+    const requiredSwitchesMet = pendingSwitchIds.length === 0;
+
+    return {
+      ...runeResult,
+      requiredSwitchesMet,
+      pendingSwitchIds,
+      isSolved: runeResult.isSolved && requiredSwitchesMet,
+    };
   }
 
   // Puzzle rule validation using pure game data (never sprite/displayAngle appearance)
@@ -598,7 +618,7 @@
         activeRotation = null;
         updateHudSelection();
 
-        const validation = validatePuzzleArrangement(runeSlots);
+        const validation = validateLevelConditions(runeSlots, levelSwitches);
         if (validation.isSolved && currentState === GameState.PLAYING && gateState === GateState.LOCKED) {
           gateState = GateState.UNLOCKING;
           gateTimer = 0;
@@ -1298,6 +1318,13 @@
       const activated = toggleSwitchState(levelSwitches[swIdx], runeSlots);
       playSound(activated ? "aligned" : "rotate");
       updateHudSelection();
+      const validation = validateLevelConditions(runeSlots, levelSwitches);
+      if (validation.isSolved && gateState === GateState.LOCKED) {
+        gateState = GateState.UNLOCKING;
+        gateTimer = 0;
+        gateOpenProgress = 0;
+        playSound("gateOpen");
+      }
       return;
     }
 
