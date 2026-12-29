@@ -95,8 +95,33 @@
     return delta === 0 ? 90 : delta;
   }
 
+  function normalizeAngle(deg) {
+    return ((deg % 360) + 360) % 360;
+  }
+
   function isRuneAligned(stone) {
-    return stone.currentOrientation === stone.targetOrientation;
+    return normalizeAngle(stone.currentOrientation) === normalizeAngle(stone.targetOrientation);
+  }
+
+  // Puzzle rule validation using pure game data (never sprite/displayAngle appearance)
+  function validatePuzzleArrangement(stones) {
+    const misalignedIds = [];
+    let alignedCount = 0;
+
+    for (const stone of stones) {
+      if (isRuneAligned(stone)) {
+        alignedCount += 1;
+      } else {
+        misalignedIds.push(stone.id);
+      }
+    }
+
+    return {
+      total: stones.length,
+      alignedCount,
+      misalignedIds,
+      isSolved: stones.length > 0 && misalignedIds.length === 0,
+    };
   }
 
   const PALETTE = {
@@ -211,8 +236,13 @@
     if (!hudSelection) return;
     const stone = runeSlots[focusedSlotIndex];
     if (!stone) return;
-    const status = stone.locked ? "Locked" : `${stone.currentOrientation}°`;
-    hudSelection.textContent = `${stone.id} (${status})`;
+    const result = validatePuzzleArrangement(runeSlots);
+    const stateLabel = stone.locked
+      ? "Locked"
+      : isRuneAligned(stone)
+        ? "Aligned"
+        : "Misaligned";
+    hudSelection.textContent = `${result.alignedCount}/${result.total} Aligned • ${stone.id} (${stateLabel})`;
   }
 
   function setState(nextState) {
@@ -332,6 +362,11 @@
         }
         activeRotation = null;
         updateHudSelection();
+
+        const validation = validatePuzzleArrangement(runeSlots);
+        if (validation.isSolved && currentState === GameState.PLAYING) {
+          completeCurrentLevel();
+        }
       }
     }
 
@@ -582,27 +617,24 @@
     const isSelected = currentState === GameState.PLAYING && index === selectedSlotIndex;
     const aligned = isRuneAligned(stone);
 
-    if (isFocused || isHovered || isSelected || aligned) {
-      ctx.fillStyle = stone.locked
-        ? "rgba(154, 167, 194, 0.1)"
-        : isSelected
-          ? "rgba(229, 184, 105, 0.22)"
-          : isHovered
-            ? "rgba(100, 210, 255, 0.16)"
-            : aligned
-              ? "rgba(100, 210, 255, 0.12)"
-              : "rgba(100, 210, 255, 0.09)";
-      ctx.fillRect(stone.x + 2, stone.y + 2, stone.w - 4, stone.h - 4);
-    }
+    // Feedback fills: selected (gold), correct/aligned (emerald-cyan), incorrect (subtle amber-coral)
+    ctx.fillStyle = isSelected
+      ? "rgba(229, 184, 105, 0.24)"
+      : aligned
+        ? "rgba(72, 219, 178, 0.16)"
+        : isHovered || isFocused
+          ? "rgba(100, 210, 255, 0.14)"
+          : "rgba(217, 104, 104, 0.08)";
+    ctx.fillRect(stone.x + 2, stone.y + 2, stone.w - 4, stone.h - 4);
 
     ctx.strokeStyle = isSelected
-      ? "rgba(229, 184, 105, 0.9)"
-      : isFocused || isHovered
-        ? "rgba(100, 210, 255, 0.85)"
-        : stone.locked
-          ? "rgba(154, 167, 194, 0.38)"
-          : "rgba(9, 13, 26, 0.7)";
-    ctx.lineWidth = isSelected || isFocused || isHovered ? 2.5 : 2;
+      ? "rgba(229, 184, 105, 0.95)"
+      : aligned
+        ? "rgba(72, 219, 178, 0.85)"
+        : isFocused || isHovered
+          ? "rgba(100, 210, 255, 0.85)"
+          : "rgba(217, 104, 104, 0.45)";
+    ctx.lineWidth = isSelected || isFocused || isHovered || aligned ? 2.5 : 2;
     ctx.strokeRect(stone.x, stone.y, stone.w, stone.h);
 
     const size = Math.min(14, stone.w * 0.16, stone.h * 0.26);
@@ -610,17 +642,25 @@
     ctx.translate(stone.cx, stone.cy);
     ctx.rotate((stone.displayAngle * Math.PI) / 180);
 
-    ctx.strokeStyle = stone.locked
-      ? "#9aa7c2"
-      : isSelected
-        ? "#ffd98a"
-        : aligned
-          ? "#7cf0ff"
+    ctx.strokeStyle = isSelected
+      ? "#ffd98a"
+      : aligned
+        ? "#6cf2cc"
+        : stone.locked
+          ? "#9aa7c2"
           : isFocused || isHovered
             ? "#8be3ff"
-            : `rgba(100, 210, 255, ${runePulse.toFixed(3)})`;
-    ctx.lineWidth = isSelected || isFocused || isHovered ? 2.4 : 1.7;
+            : `rgba(235, 165, 145, ${Math.min(0.95, runePulse + 0.15).toFixed(3)})`;
+    ctx.lineWidth = isSelected || isFocused || isHovered || aligned ? 2.4 : 1.7;
     drawRuneSymbol(stone.symbol, size);
+    ctx.restore();
+
+    // Status dot at bottom-center: emerald-cyan when aligned, coral when misaligned
+    ctx.save();
+    ctx.fillStyle = aligned ? "#6cf2cc" : "rgba(235, 120, 120, 0.8)";
+    ctx.beginPath();
+    ctx.arc(stone.cx, stone.y + stone.h - 10, 3.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
 
     // Small lock indicator badge for locked stones
