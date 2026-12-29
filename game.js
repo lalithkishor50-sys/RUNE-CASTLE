@@ -76,18 +76,23 @@
       cy: y + height * 0.45,
       symbol: RUNE_SYMBOLS.includes(symbol) ? symbol : "diamond",
       currentOrientation,
+      displayAngle: currentOrientation,
       targetOrientation,
       allowedOrientations: [...allowedOrientations],
       locked: Boolean(locked),
     };
   }
 
-  function rotateRuneStone(stone) {
-    if (!stone || stone.locked || stone.allowedOrientations.length === 0) return false;
+  function getNextValidOrientation(stone) {
+    if (!stone || stone.locked || stone.allowedOrientations.length === 0) return null;
     const idx = stone.allowedOrientations.indexOf(stone.currentOrientation);
     const nextIdx = idx === -1 ? 0 : (idx + 1) % stone.allowedOrientations.length;
-    stone.currentOrientation = stone.allowedOrientations[nextIdx];
-    return true;
+    return stone.allowedOrientations[nextIdx];
+  }
+
+  function getShortestPositiveStep(fromDeg, toDeg) {
+    const delta = ((toDeg - fromDeg) % 360 + 360) % 360;
+    return delta === 0 ? 90 : delta;
   }
 
   function isRuneAligned(stone) {
@@ -155,6 +160,8 @@
   let selectedSlotIndex = -1;
   let pointerPos = { x: -999, y: -999, active: false };
   let selectFlashTimer = 0;
+  let activeRotation = null;
+  const ROTATION_DURATION = 0.22; // seconds for smooth 90-degree turn
 
   function getLevelMeta(levelId) {
     return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
@@ -175,6 +182,7 @@
     focusedSlotIndex = 0;
     selectedSlotIndex = -1;
     hoveredSlotIndex = -1;
+    activeRotation = null;
     layoutRuneStones();
   }
 
@@ -305,6 +313,26 @@
     time += dt;
     if (selectFlashTimer > 0) {
       selectFlashTimer = Math.max(0, selectFlashTimer - dt);
+    }
+
+    // Smoothly animate active rune rotation and snap to exact valid orientation
+    if (activeRotation) {
+      activeRotation.elapsed += dt;
+      const t = Math.min(activeRotation.elapsed / activeRotation.duration, 1);
+      const eased = 1 - Math.pow(1 - t, 3); // ease-out cubic
+      const stone = runeSlots[activeRotation.index];
+      if (stone) {
+        stone.displayAngle =
+          activeRotation.startAngle + (activeRotation.endAngle - activeRotation.startAngle) * eased;
+      }
+      if (t >= 1) {
+        if (stone) {
+          stone.currentOrientation = activeRotation.targetOrientation;
+          stone.displayAngle = activeRotation.targetOrientation;
+        }
+        activeRotation = null;
+        updateHudSelection();
+      }
     }
 
     for (const c of clouds) {
@@ -580,7 +608,7 @@
     const size = Math.min(14, stone.w * 0.16, stone.h * 0.26);
     ctx.save();
     ctx.translate(stone.cx, stone.cy);
-    ctx.rotate((stone.currentOrientation * Math.PI) / 180);
+    ctx.rotate((stone.displayAngle * Math.PI) / 180);
 
     ctx.strokeStyle = stone.locked
       ? "#9aa7c2"
@@ -760,19 +788,31 @@
   }
 
   function selectRuneSlot(index) {
+    if (activeRotation) return; // Block input during active rotation
     if (index < 0 || index >= runeSlots.length) return;
     focusedSlotIndex = index;
     selectedSlotIndex = index;
-    const rotated = rotateRuneStone(runeSlots[index]);
-    if (rotated) {
-      selectFlashTimer = 0.28;
+    const stone = runeSlots[index];
+    const nextOrientation = getNextValidOrientation(stone);
+    if (nextOrientation !== null) {
+      const startAngle = stone.currentOrientation;
+      const step = getShortestPositiveStep(startAngle, nextOrientation);
+      activeRotation = {
+        index,
+        startAngle,
+        endAngle: startAngle + step,
+        elapsed: 0,
+        duration: ROTATION_DURATION,
+        targetOrientation: nextOrientation,
+      };
+      selectFlashTimer = 0.24;
     }
     updateHudSelection();
   }
 
   // Pointer (mouse + touch) navigation on canvas
   canvas.addEventListener("pointermove", (event) => {
-    if (currentState !== GameState.PLAYING) return;
+    if (currentState !== GameState.PLAYING || activeRotation) return;
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -794,7 +834,7 @@
   });
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (currentState !== GameState.PLAYING) return;
+    if (currentState !== GameState.PLAYING || activeRotation) return;
     const rect = canvas.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -817,7 +857,7 @@
       return;
     }
 
-    if (currentState !== GameState.PLAYING || runeSlots.length === 0) return;
+    if (currentState !== GameState.PLAYING || runeSlots.length === 0 || activeRotation) return;
 
     if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
       focusedSlotIndex = (focusedSlotIndex - 1 + runeSlots.length) % runeSlots.length;
