@@ -1,6 +1,7 @@
 :root {
   --bg-deep: #0b0e17;
-  --bg-mid: #141a2b;
+  --panel-bg: rgba(13, 18, 32, 0.78);
+  --panel-border: rgba(229, 184, 105, 0.35);
   --accent-gold: #e5b869;
   --accent-rune: #64d2ff;
   --text-main: #f4f1ea;
@@ -27,9 +28,6 @@ body {
   position: relative;
   width: 100vw;
   height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: radial-gradient(circle at 50% 35%, #1d2642 0%, var(--bg-deep) 75%);
 }
 
@@ -39,38 +37,98 @@ body {
   height: 100%;
 }
 
-.title-screen {
+.hidden {
+  display: none !important;
+}
+
+.hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-badge {
+  display: inline-block;
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(100, 210, 255, 0.4);
+  background: rgba(11, 15, 28, 0.72);
+  color: var(--accent-rune);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hud-button {
+  pointer-events: auto;
+  appearance: none;
+  border: 1px solid rgba(229, 184, 105, 0.65);
+  background: rgba(11, 15, 28, 0.78);
+  color: var(--text-main);
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  padding: 0.5rem 1.1rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.15s ease;
+}
+
+.hud-button:hover,
+.hud-button:focus-visible {
+  background: rgba(229, 184, 105, 0.22);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.overlay {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2rem;
+  padding: 1.5rem;
   text-align: center;
-  background: radial-gradient(circle at 50% 45%, rgba(11, 14, 23, 0.25) 0%, rgba(11, 14, 23, 0.72) 100%);
-  pointer-events: auto;
-  transition: opacity 0.4s ease;
+  background: radial-gradient(circle at 50% 45%, rgba(11, 14, 23, 0.2) 0%, rgba(11, 14, 23, 0.72) 100%);
+  z-index: 20;
 }
 
-.title-content {
-  max-width: 680px;
+.panel {
+  width: min(640px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1rem;
+  padding: 2.25rem 2rem;
+  border-radius: 16px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
 }
 
 .eyebrow {
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 0.8rem;
-  letter-spacing: 0.35em;
+  font-size: 0.78rem;
+  letter-spacing: 0.32em;
   text-transform: uppercase;
   color: var(--accent-rune);
-  text-shadow: 0 0 12px rgba(100, 210, 255, 0.55);
+  text-shadow: 0 0 12px rgba(100, 210, 255, 0.45);
 }
 
 .game-title {
-  font-size: clamp(2.8rem, 8vw, 5.5rem);
+  font-size: clamp(2.6rem, 7vw, 4.8rem);
   font-weight: 700;
   letter-spacing: 0.14em;
   line-height: 1.05;
@@ -80,48 +138,111 @@ body {
     0 0 28px rgba(229, 184, 105, 0.35);
 }
 
+.panel-title {
+  font-size: clamp(1.9rem, 5vw, 3rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent-gold);
+}
+
 .subtitle {
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+  font-size: clamp(0.95rem, 2.2vw, 1.05rem);
   color: var(--text-muted);
   max-width: 440px;
   line-height: 1.5;
-  margin-bottom: 0.75rem;
 }
 
-.start-button {
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.85rem;
+  margin-top: 0.5rem;
+}
+
+.btn {
   appearance: none;
-  border: 1px solid rgba(229, 184, 105, 0.7);
-  background: linear-gradient(180deg, rgba(229, 184, 105, 0.22), rgba(229, 184, 105, 0.08));
-  color: var(--text-main);
   font-family: system-ui, -apple-system, sans-serif;
-  font-size: 0.95rem;
+  font-size: 0.88rem;
   font-weight: 600;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  padding: 0.9rem 2.4rem;
+  padding: 0.8rem 1.85rem;
   border-radius: 999px;
   cursor: pointer;
-  box-shadow: 0 0 24px rgba(229, 184, 105, 0.18);
-  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
 }
 
-.start-button:hover,
-.start-button:focus-visible {
+.btn-primary {
+  border: 1px solid rgba(229, 184, 105, 0.8);
+  background: linear-gradient(180deg, rgba(229, 184, 105, 0.28), rgba(229, 184, 105, 0.12));
+  color: var(--text-main);
+  box-shadow: 0 0 22px rgba(229, 184, 105, 0.2);
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
   transform: translateY(-2px);
-  background: linear-gradient(180deg, rgba(229, 184, 105, 0.38), rgba(229, 184, 105, 0.16));
-  box-shadow: 0 0 32px rgba(229, 184, 105, 0.4);
+  background: linear-gradient(180deg, rgba(229, 184, 105, 0.42), rgba(229, 184, 105, 0.2));
+  box-shadow: 0 0 30px rgba(229, 184, 105, 0.38);
   outline: none;
 }
 
-.start-button:active {
-  transform: translateY(0);
+.btn-secondary {
+  border: 1px solid rgba(100, 210, 255, 0.45);
+  background: rgba(20, 28, 54, 0.55);
+  color: var(--text-main);
 }
 
-.status-text {
-  min-height: 1.25rem;
+.btn-secondary:hover,
+.btn-secondary:focus-visible {
+  transform: translateY(-2px);
+  background: rgba(100, 210, 255, 0.18);
+  outline: none;
+}
+
+.level-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.9rem;
+  margin-top: 0.4rem;
+}
+
+.level-card {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 1.25rem 1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(100, 210, 255, 0.38);
+  background: rgba(16, 23, 44, 0.72);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.level-card:hover,
+.level-card:focus-visible {
+  transform: translateY(-3px);
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 22px rgba(229, 184, 105, 0.22);
+  outline: none;
+}
+
+.level-num {
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--accent-rune);
+}
+
+.level-name {
   font-family: system-ui, -apple-system, sans-serif;
   font-size: 0.85rem;
-  color: var(--accent-rune);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }

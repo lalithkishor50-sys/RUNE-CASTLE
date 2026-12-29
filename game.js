@@ -1,8 +1,22 @@
 (() => {
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
-  const startButton = document.getElementById("startButton");
-  const statusText = document.getElementById("statusText");
+
+  const GameState = Object.freeze({
+    TITLE: "TITLE",
+    LEVEL_SELECT: "LEVEL_SELECT",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY",
+  });
+
+  const LEVELS = Object.freeze([
+    { id: 1, name: "Outer Courtyard" },
+    { id: 2, name: "Rune Library" },
+    { id: 3, name: "Sanctum Keep" },
+  ]);
 
   const PALETTE = {
     skyTop: "#090d1a",
@@ -19,21 +33,86 @@
     stoneEdge: "#4c5b7d",
     platformTop: "#2c354b",
     platformFace: "#1a2030",
-    runeCyan: "#64d2ff",
-    runeGold: "#e5b869",
-    windowGlow: "#ffd98a",
   };
+
+  // UI references
+  const hud = document.getElementById("hud");
+  const hudLevel = document.getElementById("hudLevel");
+  const pauseButton = document.getElementById("pauseButton");
+  const startButton = document.getElementById("startButton");
+  const openLevelSelectButton = document.getElementById("openLevelSelectButton");
+  const resumeButton = document.getElementById("resumeButton");
+  const nextLevelButton = document.getElementById("nextLevelButton");
+  const retryButton = document.getElementById("retryButton");
+  const pausedLevelText = document.getElementById("pausedLevelText");
+  const levelCompleteText = document.getElementById("levelCompleteText");
+
+  const screens = {
+    [GameState.TITLE]: document.getElementById("titleScreen"),
+    [GameState.LEVEL_SELECT]: document.getElementById("levelSelectScreen"),
+    [GameState.PAUSED]: document.getElementById("pausedScreen"),
+    [GameState.LEVEL_COMPLETE]: document.getElementById("levelCompleteScreen"),
+    [GameState.GAME_OVER]: document.getElementById("gameOverScreen"),
+    [GameState.VICTORY]: document.getElementById("victoryScreen"),
+  };
+
+  let currentState = GameState.TITLE;
+  let currentLevel = 1;
 
   let width = 0;
   let height = 0;
   let dpr = 1;
   let time = 0;
   let lastTimestamp = 0;
+  let rafId = null;
+  let isLoopRunning = false;
   const MAX_DT = 0.05;
 
   let stars = [];
   let clouds = [];
   let particles = [];
+
+  function getLevelMeta(levelId) {
+    return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
+  }
+
+  function setState(nextState) {
+    if (!Object.values(GameState).includes(nextState)) return;
+    currentState = nextState;
+
+    // Hide all overlays
+    Object.values(screens).forEach((el) => el.classList.add("hidden"));
+
+    // Show overlay matching the new state
+    if (screens[nextState]) {
+      screens[nextState].classList.remove("hidden");
+    }
+
+    // HUD is only shown during active play
+    hud.classList.toggle("hidden", nextState !== GameState.PLAYING);
+
+    const meta = getLevelMeta(currentLevel);
+    hudLevel.textContent = `Level ${meta.id}: ${meta.name}`;
+    pausedLevelText.textContent = `Level ${meta.id} — ${meta.name}`;
+    levelCompleteText.textContent = `Cleared Level ${meta.id}: ${meta.name}`;
+
+    // Reset timestamp so resuming never causes a large delta jump
+    lastTimestamp = 0;
+    ensureLoopRunning();
+  }
+
+  function startLevel(levelId) {
+    currentLevel = Math.max(1, Math.min(LEVELS.length, levelId));
+    setState(GameState.PLAYING);
+  }
+
+  function completeCurrentLevel() {
+    if (currentLevel >= LEVELS.length) {
+      setState(GameState.VICTORY);
+    } else {
+      setState(GameState.LEVEL_COMPLETE);
+    }
+  }
 
   function resizeCanvas() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -84,6 +163,9 @@
   }
 
   function update(dt) {
+    // Pause background simulation when in PAUSED state
+    if (currentState === GameState.PAUSED) return;
+
     time += dt;
 
     for (const c of clouds) {
@@ -115,7 +197,6 @@
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Stars
     for (const s of stars) {
       const a = 0.25 + (Math.sin(time * s.twinkleSpeed + s.phase) + 1) * 0.35;
       ctx.fillStyle = `rgba(235, 244, 255, ${a.toFixed(3)})`;
@@ -124,7 +205,6 @@
       ctx.fill();
     }
 
-    // Moon and halo
     const moonX = width * 0.5;
     const moonY = height * 0.24;
     const moonR = Math.max(28, Math.min(width, height) * 0.065);
@@ -143,7 +223,6 @@
     ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle clouds
     for (const c of clouds) {
       ctx.fillStyle = `rgba(170, 200, 240, ${c.alpha.toFixed(3)})`;
       ctx.beginPath();
@@ -153,7 +232,6 @@
   }
 
   function drawMountains() {
-    // Far ridge
     ctx.fillStyle = PALETTE.mountainFar;
     ctx.beginPath();
     ctx.moveTo(0, height);
@@ -168,7 +246,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Atmospheric mist band
     const mistGrad = ctx.createLinearGradient(0, height * 0.55, 0, height * 0.84);
     mistGrad.addColorStop(0, "rgba(120, 155, 210, 0)");
     mistGrad.addColorStop(0.5, PALETTE.mist);
@@ -176,7 +253,6 @@
     ctx.fillStyle = mistGrad;
     ctx.fillRect(0, height * 0.55, width, height * 0.29);
 
-    // Near ridge
     ctx.fillStyle = PALETTE.mountainNear;
     ctx.beginPath();
     ctx.moveTo(0, height);
@@ -209,7 +285,6 @@
     ctx.translate(centerX, baseY);
     ctx.scale(scale, scale);
 
-    // Rocky foundation under castle
     ctx.fillStyle = PALETTE.stoneDark;
     ctx.beginPath();
     ctx.moveTo(-320, 0);
@@ -219,22 +294,14 @@
     ctx.closePath();
     ctx.fill();
 
-    // Outer turrets
     drawStoneBlock(-260, -185, 58, 155, PALETTE.stoneDark, "rgba(76, 91, 125, 0.25)");
     drawStoneBlock(202, -185, 58, 155, PALETTE.stoneDark, "rgba(76, 91, 125, 0.25)");
-
-    // Curtain walls
     drawStoneBlock(-202, -145, 76, 115, PALETTE.stoneMid, "rgba(76, 91, 125, 0.28)");
     drawStoneBlock(126, -145, 76, 115, PALETTE.stoneMid, "rgba(76, 91, 125, 0.28)");
-
-    // Main twin towers
     drawStoneBlock(-186, -245, 76, 215, PALETTE.stoneMid, "rgba(76, 91, 125, 0.32)");
     drawStoneBlock(110, -245, 76, 215, PALETTE.stoneMid, "rgba(76, 91, 125, 0.32)");
-
-    // Central keep
     drawStoneBlock(-112, -285, 224, 255, PALETTE.stoneLight, "rgba(96, 116, 158, 0.35)");
 
-    // Subtle stone course lines on central keep
     ctx.strokeStyle = "rgba(12, 16, 28, 0.35)";
     ctx.lineWidth = 1;
     for (let y = -255; y < -40; y += 26) {
@@ -244,12 +311,10 @@
       ctx.stroke();
     }
 
-    // Battlements on keep
     for (let x = -112; x <= 94; x += 28) {
       drawStoneBlock(x, -304, 18, 20, PALETTE.stoneLight, "rgba(96, 116, 158, 0.35)");
     }
 
-    // Tower roofs (spires)
     ctx.fillStyle = "#111728";
     const drawSpire = (cx, topY, baseW, h) => {
       ctx.beginPath();
@@ -264,7 +329,6 @@
     drawSpire(-231, -238, 68, 54);
     drawSpire(231, -238, 68, 54);
 
-    // Arched glowing gate
     const gatePulse = 0.5 + Math.sin(time * 1.6) * 0.14;
     ctx.fillStyle = `rgba(100, 210, 255, ${gatePulse})`;
     ctx.beginPath();
@@ -274,7 +338,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Glowing arched windows
     const drawWindow = (x, y, w, h, color) => {
       ctx.fillStyle = color;
       ctx.beginPath();
@@ -301,35 +364,30 @@
     const platW = Math.min(width * 0.92, 1080);
     const platX = (width - platW) * 0.5;
 
-    // Soft upward rune aura from platform edge
     const aura = ctx.createLinearGradient(0, platTopY - 46, 0, platTopY + 12);
     aura.addColorStop(0, "rgba(100, 210, 255, 0)");
     aura.addColorStop(1, "rgba(100, 210, 255, 0.16)");
     ctx.fillStyle = aura;
     ctx.fillRect(platX, platTopY - 46, platW, 58);
 
-    // Top stone slab
     ctx.fillStyle = PALETTE.platformTop;
     ctx.fillRect(platX, platTopY, platW, 18);
     ctx.fillStyle = PALETTE.stoneEdge;
     ctx.fillRect(platX, platTopY, platW, 3);
 
-    // Front stone face
     ctx.fillStyle = PALETTE.platformFace;
     ctx.fillRect(platX + 12, platTopY + 18, platW - 24, platH - 18);
 
-    // Carved block dividers
     const blockCount = Math.max(5, Math.floor(platW / 120));
     const blockW = (platW - 24) / blockCount;
-    ctx.strokeStyle = "rgba(9, 13, 26, 0.7)";
-    ctx.lineWidth = 2;
-
     const runePulse = 0.55 + Math.sin(time * 2.4) * 0.3;
+
     for (let i = 0; i < blockCount; i++) {
       const bx = platX + 12 + i * blockW;
+      ctx.strokeStyle = "rgba(9, 13, 26, 0.7)";
+      ctx.lineWidth = 2;
       ctx.strokeRect(bx, platTopY + 18, blockW, platH - 18);
 
-      // Carved glowing rune sigil in each stone block
       const cx = bx + blockW * 0.5;
       const cy = platTopY + 18 + (platH - 18) * 0.45;
       const s = Math.min(12, blockW * 0.14);
@@ -338,30 +396,24 @@
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       if (i % 3 === 0) {
-        // Diamond rune
         ctx.moveTo(cx, cy - s);
         ctx.lineTo(cx + s * 0.7, cy);
         ctx.lineTo(cx, cy + s);
         ctx.lineTo(cx - s * 0.7, cy);
         ctx.closePath();
       } else if (i % 3 === 1) {
-        // Vertical staff rune
         ctx.moveTo(cx, cy - s);
         ctx.lineTo(cx, cy + s);
         ctx.moveTo(cx - s * 0.6, cy - s * 0.2);
         ctx.lineTo(cx, cy - s * 0.8);
         ctx.lineTo(cx + s * 0.6, cy - s * 0.2);
       } else {
-        // Crossed chevron rune
         ctx.moveTo(cx - s * 0.6, cy - s * 0.7);
         ctx.lineTo(cx + s * 0.6, cy + s * 0.7);
         ctx.moveTo(cx + s * 0.6, cy - s * 0.7);
         ctx.lineTo(cx - s * 0.6, cy + s * 0.7);
       }
       ctx.stroke();
-
-      ctx.strokeStyle = "rgba(9, 13, 26, 0.7)";
-      ctx.lineWidth = 2;
     }
   }
 
@@ -388,6 +440,8 @@
   }
 
   function loop(timestamp) {
+    if (!isLoopRunning) return;
+
     if (lastTimestamp === 0) {
       lastTimestamp = timestamp;
     }
@@ -396,15 +450,67 @@
 
     update(dt);
     render();
-    requestAnimationFrame(loop);
+    rafId = requestAnimationFrame(loop);
   }
 
-  startButton.addEventListener("click", () => {
-    statusText.textContent = "Title screen ready — gameplay systems not yet implemented.";
+  function ensureLoopRunning() {
+    if (isLoopRunning) return;
+    isLoopRunning = true;
+    lastTimestamp = 0;
+    rafId = requestAnimationFrame(loop);
+  }
+
+  // Control wiring
+  startButton.addEventListener("click", () => startLevel(1));
+  openLevelSelectButton.addEventListener("click", () => setState(GameState.LEVEL_SELECT));
+  pauseButton.addEventListener("click", () => {
+    if (currentState === GameState.PLAYING) setState(GameState.PAUSED);
+  });
+  resumeButton.addEventListener("click", () => {
+    if (currentState === GameState.PAUSED) setState(GameState.PLAYING);
+  });
+  nextLevelButton.addEventListener("click", () => startLevel(currentLevel + 1));
+  retryButton.addEventListener("click", () => startLevel(currentLevel));
+
+  document.querySelectorAll(".level-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      const levelId = Number(card.dataset.level) || 1;
+      startLevel(levelId);
+    });
+  });
+
+  document.querySelectorAll('[data-action="main-menu"]').forEach((btn) => {
+    btn.addEventListener("click", () => setState(GameState.TITLE));
+  });
+
+  document.querySelectorAll('[data-action="level-select"]').forEach((btn) => {
+    btn.addEventListener("click", () => setState(GameState.LEVEL_SELECT));
+  });
+
+  // Keyboard shortcuts for pause/resume
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" || event.key === "p" || event.key === "P") {
+      if (currentState === GameState.PLAYING) {
+        setState(GameState.PAUSED);
+      } else if (currentState === GameState.PAUSED) {
+        setState(GameState.PLAYING);
+      }
+    }
   });
 
   window.addEventListener("resize", resizeCanvas);
 
+  // Initialize
   resizeCanvas();
-  requestAnimationFrame(loop);
+  setState(GameState.TITLE);
+
+  // Expose minimal debug hooks for testing end-states before gameplay is added
+  window.RuneCastle = {
+    GameState,
+    setState,
+    startLevel,
+    completeCurrentLevel,
+    getState: () => currentState,
+    getRafId: () => rafId,
+  };
 })();

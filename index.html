@@ -10,13 +10,106 @@
   <main class="game-container">
     <canvas id="gameCanvas" aria-label="Rune Castle game canvas"></canvas>
 
-    <section id="titleScreen" class="title-screen" aria-labelledby="gameTitle">
-      <div class="title-content">
+    <!-- HUD visible only during PLAYING -->
+    <div id="hud" class="hud hidden" aria-label="Game HUD">
+      <div class="hud-left">
+        <span id="hudLevel" class="hud-badge">Level 1</span>
+      </div>
+      <div class="hud-right">
+        <button id="pauseButton" class="hud-button" type="button">Pause</button>
+      </div>
+    </div>
+
+    <!-- TITLE -->
+    <section id="titleScreen" class="overlay" aria-labelledby="gameTitle">
+      <div class="panel">
         <p class="eyebrow">A Dark Fantasy Adventure</p>
         <h1 id="gameTitle" class="game-title">RUNE CASTLE</h1>
         <p class="subtitle">Awaken the ancient stones. Claim the citadel.</p>
-        <button id="startButton" class="start-button" type="button">Enter Castle</button>
-        <p id="statusText" class="status-text" aria-live="polite"></p>
+        <div class="button-row">
+          <button id="startButton" class="btn btn-primary" type="button">Start</button>
+          <button id="openLevelSelectButton" class="btn btn-secondary" type="button">Level Select</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEVEL_SELECT -->
+    <section id="levelSelectScreen" class="overlay hidden" aria-labelledby="levelSelectTitle">
+      <div class="panel">
+        <p class="eyebrow">Choose Your Chamber</p>
+        <h2 id="levelSelectTitle" class="panel-title">Level Select</h2>
+        <div class="level-grid">
+          <button class="level-card" type="button" data-level="1">
+            <span class="level-num">I</span>
+            <span class="level-name">Outer Courtyard</span>
+          </button>
+          <button class="level-card" type="button" data-level="2">
+            <span class="level-num">II</span>
+            <span class="level-name">Rune Library</span>
+          </button>
+          <button class="level-card" type="button" data-level="3">
+            <span class="level-num">III</span>
+            <span class="level-name">Sanctum Keep</span>
+          </button>
+        </div>
+        <div class="button-row">
+          <button class="btn btn-secondary" type="button" data-action="main-menu">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PAUSED -->
+    <section id="pausedScreen" class="overlay hidden" aria-labelledby="pausedTitle">
+      <div class="panel">
+        <p class="eyebrow">Time Suspended</p>
+        <h2 id="pausedTitle" class="panel-title">Paused</h2>
+        <p id="pausedLevelText" class="subtitle"></p>
+        <div class="button-row">
+          <button id="resumeButton" class="btn btn-primary" type="button">Resume</button>
+          <button class="btn btn-secondary" type="button" data-action="level-select">Level Select</button>
+          <button class="btn btn-secondary" type="button" data-action="main-menu">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LEVEL_COMPLETE -->
+    <section id="levelCompleteScreen" class="overlay hidden" aria-labelledby="levelCompleteTitle">
+      <div class="panel">
+        <p class="eyebrow">Chamber Cleared</p>
+        <h2 id="levelCompleteTitle" class="panel-title">Level Complete</h2>
+        <p id="levelCompleteText" class="subtitle"></p>
+        <div class="button-row">
+          <button id="nextLevelButton" class="btn btn-primary" type="button">Next Level</button>
+          <button class="btn btn-secondary" type="button" data-action="level-select">Level Select</button>
+          <button class="btn btn-secondary" type="button" data-action="main-menu">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME_OVER -->
+    <section id="gameOverScreen" class="overlay hidden" aria-labelledby="gameOverTitle">
+      <div class="panel">
+        <p class="eyebrow">The Runes Fade</p>
+        <h2 id="gameOverTitle" class="panel-title">Game Over</h2>
+        <p id="gameOverText" class="subtitle">Your light dimmed within the citadel.</p>
+        <div class="button-row">
+          <button id="retryButton" class="btn btn-primary" type="button">Retry Level</button>
+          <button class="btn btn-secondary" type="button" data-action="level-select">Level Select</button>
+          <button class="btn btn-secondary" type="button" data-action="main-menu">Main Menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- VICTORY -->
+    <section id="victoryScreen" class="overlay hidden" aria-labelledby="victoryTitle">
+      <div class="panel">
+        <p class="eyebrow">Citadel Reclaimed</p>
+        <h2 id="victoryTitle" class="panel-title">Victory</h2>
+        <p class="subtitle">All ancient runes blaze once more across Rune Castle.</p>
+        <div class="button-row">
+          <button class="btn btn-primary" type="button" data-action="level-select">Play Again</button>
+          <button class="btn btn-secondary" type="button" data-action="main-menu">Main Menu</button>
+        </div>
       </div>
     </section>
   </main>
