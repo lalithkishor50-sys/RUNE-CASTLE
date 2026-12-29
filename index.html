@@ -14,10 +14,17 @@
     <div id="hud" class="hud hidden" aria-label="Game HUD">
       <div class="hud-left">
         <span id="hudLevel" class="hud-badge">Level 1</span>
+        <span id="hudSelection" class="hud-badge hud-badge-subtle">Rune 1</span>
       </div>
       <div class="hud-right">
         <button id="pauseButton" class="hud-button" type="button">Pause</button>
       </div>
+    </div>
+
+    <!-- Compact control hint bar during PLAYING -->
+    <div id="controlHint" class="control-hint hidden" aria-live="polite">
+      <span class="hint-desktop">Move: Arrows / A-D / Mouse &bull; Select: Enter / Space / Click &bull; Pause: Esc / P</span>
+      <span class="hint-mobile">Tap a rune to select &bull; Pause top-right</span>
     </div>
 
     <!-- TITLE -->

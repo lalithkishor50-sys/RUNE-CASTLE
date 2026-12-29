@@ -38,6 +38,8 @@
   // UI references
   const hud = document.getElementById("hud");
   const hudLevel = document.getElementById("hudLevel");
+  const hudSelection = document.getElementById("hudSelection");
+  const controlHint = document.getElementById("controlHint");
   const pauseButton = document.getElementById("pauseButton");
   const startButton = document.getElementById("startButton");
   const openLevelSelectButton = document.getElementById("openLevelSelectButton");
@@ -71,9 +73,24 @@
   let stars = [];
   let clouds = [];
   let particles = [];
+  let runeSlots = [];
+  let focusedSlotIndex = 0;
+  let hoveredSlotIndex = -1;
+  let selectedSlotIndex = -1;
+  let pointerPos = { x: -999, y: -999, active: false };
+  let selectFlashTimer = 0;
 
   function getLevelMeta(levelId) {
     return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
+  }
+
+  function updateHudSelection() {
+    if (!hudSelection) return;
+    if (selectedSlotIndex >= 0) {
+      hudSelection.textContent = `Rune ${selectedSlotIndex + 1} Active`;
+    } else {
+      hudSelection.textContent = `Rune ${focusedSlotIndex + 1}`;
+    }
   }
 
   function setState(nextState) {
@@ -88,13 +105,16 @@
       screens[nextState].classList.remove("hidden");
     }
 
-    // HUD is only shown during active play
-    hud.classList.toggle("hidden", nextState !== GameState.PLAYING);
+    // HUD and control hints are only shown during active play
+    const isPlaying = nextState === GameState.PLAYING;
+    hud.classList.toggle("hidden", !isPlaying);
+    controlHint.classList.toggle("hidden", !isPlaying);
 
     const meta = getLevelMeta(currentLevel);
     hudLevel.textContent = `Level ${meta.id}: ${meta.name}`;
     pausedLevelText.textContent = `Level ${meta.id} — ${meta.name}`;
     levelCompleteText.textContent = `Cleared Level ${meta.id}: ${meta.name}`;
+    updateHudSelection();
 
     // Reset timestamp so resuming never causes a large delta jump
     lastTimestamp = 0;
@@ -167,6 +187,9 @@
     if (currentState === GameState.PAUSED) return;
 
     time += dt;
+    if (selectFlashTimer > 0) {
+      selectFlashTimer = Math.max(0, selectFlashTimer - dt);
+    }
 
     for (const c of clouds) {
       c.x += c.speed * dt;
@@ -382,18 +405,43 @@
     const blockW = (platW - 24) / blockCount;
     const runePulse = 0.55 + Math.sin(time * 2.4) * 0.3;
 
+    runeSlots = [];
     for (let i = 0; i < blockCount; i++) {
       const bx = platX + 12 + i * blockW;
-      ctx.strokeStyle = "rgba(9, 13, 26, 0.7)";
-      ctx.lineWidth = 2;
-      ctx.strokeRect(bx, platTopY + 18, blockW, platH - 18);
-
+      const by = platTopY + 18;
+      const bh = platH - 18;
       const cx = bx + blockW * 0.5;
-      const cy = platTopY + 18 + (platH - 18) * 0.45;
-      const s = Math.min(12, blockW * 0.14);
+      const cy = by + bh * 0.45;
+      runeSlots.push({ index: i, x: bx, y: by, w: blockW, h: bh, cx, cy });
 
-      ctx.strokeStyle = `rgba(100, 210, 255, ${runePulse.toFixed(3)})`;
-      ctx.lineWidth = 1.6;
+      const isFocused = currentState === GameState.PLAYING && i === focusedSlotIndex;
+      const isHovered = currentState === GameState.PLAYING && i === hoveredSlotIndex;
+      const isSelected = currentState === GameState.PLAYING && i === selectedSlotIndex;
+
+      if (isFocused || isHovered || isSelected) {
+        ctx.fillStyle = isSelected
+          ? "rgba(229, 184, 105, 0.22)"
+          : isHovered
+            ? "rgba(100, 210, 255, 0.16)"
+            : "rgba(100, 210, 255, 0.1)";
+        ctx.fillRect(bx + 2, by + 2, blockW - 4, bh - 4);
+      }
+
+      ctx.strokeStyle = isSelected
+        ? "rgba(229, 184, 105, 0.9)"
+        : isFocused || isHovered
+          ? "rgba(100, 210, 255, 0.85)"
+          : "rgba(9, 13, 26, 0.7)";
+      ctx.lineWidth = isSelected || isFocused || isHovered ? 2.5 : 2;
+      ctx.strokeRect(bx, by, blockW, bh);
+
+      const s = Math.min(12, blockW * 0.14);
+      ctx.strokeStyle = isSelected
+        ? "#ffd98a"
+        : isFocused || isHovered
+          ? "#8be3ff"
+          : `rgba(100, 210, 255, ${runePulse.toFixed(3)})`;
+      ctx.lineWidth = isSelected || isFocused || isHovered ? 2.4 : 1.6;
       ctx.beginPath();
       if (i % 3 === 0) {
         ctx.moveTo(cx, cy - s);
@@ -414,6 +462,58 @@
         ctx.lineTo(cx - s * 0.6, cy + s * 0.7);
       }
       ctx.stroke();
+    }
+
+    // Clamp focus index if viewport resized to fewer blocks
+    if (focusedSlotIndex >= runeSlots.length && runeSlots.length > 0) {
+      focusedSlotIndex = runeSlots.length - 1;
+    }
+  }
+
+  function drawSelectionIndicator() {
+    if (currentState !== GameState.PLAYING || runeSlots.length === 0) return;
+
+    const slot = runeSlots[focusedSlotIndex] || runeSlots[0];
+    const bob = Math.sin(time * 4.2) * 5;
+    const tipY = slot.y - 16 + bob;
+    const flash = selectFlashTimer > 0 ? 1 + selectFlashTimer * 0.8 : 1;
+
+    ctx.save();
+    ctx.translate(slot.cx, tipY);
+    ctx.scale(flash, flash);
+
+    // Soft halo above focused rune
+    const glow = ctx.createRadialGradient(0, -10, 2, 0, -10, 28);
+    glow.addColorStop(0, "rgba(229, 184, 105, 0.45)");
+    glow.addColorStop(1, "rgba(229, 184, 105, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, -10, 28, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp diamond pointer / rune cursor
+    ctx.fillStyle = "#e5b869";
+    ctx.strokeStyle = "#fff5dc";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-9, -14);
+    ctx.lineTo(0, -24);
+    ctx.lineTo(9, -14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Subtle pointer ring for mouse/touch feedback
+    if (pointerPos.active) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(100, 210, 255, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(pointerPos.x, pointerPos.y, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -437,6 +537,7 @@
     drawCastleBackdrop();
     drawParticles();
     drawRunePlatform();
+    drawSelectionIndicator();
   }
 
   function loop(timestamp) {
@@ -487,7 +588,55 @@
     btn.addEventListener("click", () => setState(GameState.LEVEL_SELECT));
   });
 
-  // Keyboard shortcuts for pause/resume
+  function getSlotAt(x, y) {
+    return runeSlots.find((s) => x >= s.x && x <= s.x + s.w && y >= s.y - 36 && y <= s.y + s.h);
+  }
+
+  function selectRuneSlot(index) {
+    if (index < 0 || index >= runeSlots.length) return;
+    focusedSlotIndex = index;
+    selectedSlotIndex = index;
+    selectFlashTimer = 0.28;
+    updateHudSelection();
+  }
+
+  // Pointer (mouse + touch) navigation on canvas
+  canvas.addEventListener("pointermove", (event) => {
+    if (currentState !== GameState.PLAYING) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    pointerPos = { x, y, active: true };
+
+    const slot = getSlotAt(x, y);
+    if (slot) {
+      hoveredSlotIndex = slot.index;
+      focusedSlotIndex = slot.index;
+      updateHudSelection();
+    } else {
+      hoveredSlotIndex = -1;
+    }
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    pointerPos.active = false;
+    hoveredSlotIndex = -1;
+  });
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (currentState !== GameState.PLAYING) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    pointerPos = { x, y, active: true };
+
+    const slot = getSlotAt(x, y);
+    if (slot) {
+      selectRuneSlot(slot.index);
+    }
+  });
+
+  // Keyboard shortcuts for pause/resume and rune navigation
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" || event.key === "p" || event.key === "P") {
       if (currentState === GameState.PLAYING) {
@@ -495,6 +644,20 @@
       } else if (currentState === GameState.PAUSED) {
         setState(GameState.PLAYING);
       }
+      return;
+    }
+
+    if (currentState !== GameState.PLAYING || runeSlots.length === 0) return;
+
+    if (event.key === "ArrowLeft" || event.key === "a" || event.key === "A") {
+      focusedSlotIndex = (focusedSlotIndex - 1 + runeSlots.length) % runeSlots.length;
+      updateHudSelection();
+    } else if (event.key === "ArrowRight" || event.key === "d" || event.key === "D") {
+      focusedSlotIndex = (focusedSlotIndex + 1) % runeSlots.length;
+      updateHudSelection();
+    } else if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      selectRuneSlot(focusedSlotIndex);
     }
   });
 
