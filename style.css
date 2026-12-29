@@ -51,6 +51,106 @@ body {
   color: var(--accent-gold);
 }
 
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hud-button-subtle {
+  border-color: rgba(100, 210, 255, 0.45);
+  color: var(--accent-rune);
+}
+
+.tutorial-panel {
+  position: absolute;
+  top: 4.5rem;
+  left: 1.25rem;
+  width: min(320px, calc(100vw - 2.5rem));
+  padding: 0.95rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(100, 210, 255, 0.4);
+  background: rgba(11, 15, 28, 0.86);
+  backdrop-filter: blur(6px);
+  color: var(--text-main);
+  font-family: system-ui, -apple-system, sans-serif;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  z-index: 15;
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.55rem;
+}
+
+.tutorial-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-gold);
+}
+
+.tutorial-dismiss {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.tutorial-dismiss:hover {
+  color: var(--text-main);
+}
+
+.tutorial-steps {
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.tutorial-steps strong {
+  color: var(--text-main);
+}
+
+.tutorial-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+
+.tutorial-btn {
+  appearance: none;
+  border: 1px solid rgba(100, 210, 255, 0.4);
+  background: rgba(20, 28, 54, 0.6);
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.tutorial-btn-primary {
+  border-color: rgba(229, 184, 105, 0.75);
+  background: rgba(229, 184, 105, 0.22);
+}
+
+.tutorial-btn:hover {
+  filter: brightness(1.15);
+}
+
 .control-hint {
   position: absolute;
   left: 50%;

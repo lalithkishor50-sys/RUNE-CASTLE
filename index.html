@@ -17,9 +17,27 @@
         <span id="hudSelection" class="hud-badge hud-badge-subtle">Rune 1</span>
       </div>
       <div class="hud-right">
+        <button id="replayTutorialButton" class="hud-button hud-button-subtle" type="button">Tutorial</button>
         <button id="pauseButton" class="hud-button" type="button">Pause</button>
       </div>
     </div>
+
+    <!-- Short guided tutorial banner (replayable / dismissible) -->
+    <aside id="tutorialPanel" class="tutorial-panel hidden" aria-label="Guided Tutorial">
+      <div class="tutorial-header">
+        <span class="tutorial-title">Quick Guide</span>
+        <button id="dismissTutorialButton" class="tutorial-dismiss" type="button" aria-label="Dismiss tutorial">Dismiss</button>
+      </div>
+      <ol class="tutorial-steps">
+        <li><strong>Select:</strong> Tap/click a rune or use Arrows / A–D.</li>
+        <li><strong>Rotate:</strong> Click/tap again or press Enter / Space to turn 90°.</li>
+        <li><strong>Align:</strong> Match every rune to unlock and open the gate.</li>
+      </ol>
+      <div class="tutorial-actions">
+        <button id="replayTutorialConfirm" class="tutorial-btn" type="button">Replay</button>
+        <button id="dismissTutorialConfirm" class="tutorial-btn tutorial-btn-primary" type="button">Got it</button>
+      </div>
+    </aside>
 
     <!-- Compact control hint bar during PLAYING -->
     <div id="controlHint" class="control-hint hidden" aria-live="polite">

@@ -12,6 +12,13 @@
     VICTORY: "VICTORY",
   });
 
+  const GateState = Object.freeze({
+    LOCKED: "LOCKED",
+    UNLOCKING: "UNLOCKING",
+    OPENING: "OPENING",
+    OPEN: "OPEN",
+  });
+
   const RUNE_SYMBOLS = Object.freeze(["diamond", "staff", "chevron", "trident", "spiral"]);
   const DEFAULT_ORIENTATIONS = Object.freeze([0, 90, 180, 270]);
 
@@ -147,6 +154,11 @@
   const hudSelection = document.getElementById("hudSelection");
   const controlHint = document.getElementById("controlHint");
   const pauseButton = document.getElementById("pauseButton");
+  const replayTutorialButton = document.getElementById("replayTutorialButton");
+  const tutorialPanel = document.getElementById("tutorialPanel");
+  const dismissTutorialButton = document.getElementById("dismissTutorialButton");
+  const dismissTutorialConfirm = document.getElementById("dismissTutorialConfirm");
+  const replayTutorialConfirm = document.getElementById("replayTutorialConfirm");
   const startButton = document.getElementById("startButton");
   const openLevelSelectButton = document.getElementById("openLevelSelectButton");
   const resumeButton = document.getElementById("resumeButton");
@@ -187,6 +199,12 @@
   let selectFlashTimer = 0;
   let activeRotation = null;
   const ROTATION_DURATION = 0.22; // seconds for smooth 90-degree turn
+
+  let gateState = GateState.LOCKED;
+  let gateTimer = 0;
+  let gateOpenProgress = 0; // 0 = closed, 1 = fully open
+  let tutorialDismissed = false;
+  let tutorialVisible = false;
 
   function getLevelMeta(levelId) {
     return LEVELS.find((lvl) => lvl.id === levelId) || LEVELS[0];
@@ -261,6 +279,9 @@
     const isPlaying = nextState === GameState.PLAYING;
     hud.classList.toggle("hidden", !isPlaying);
     controlHint.classList.toggle("hidden", !isPlaying);
+    if (tutorialPanel) {
+      tutorialPanel.classList.toggle("hidden", !(isPlaying && tutorialVisible));
+    }
 
     const meta = getLevelMeta(currentLevel);
     hudLevel.textContent = `Level ${meta.id}: ${meta.name}`;
@@ -273,8 +294,27 @@
     ensureLoopRunning();
   }
 
+  function showTutorial() {
+    tutorialVisible = true;
+    if (tutorialPanel && currentState === GameState.PLAYING) {
+      tutorialPanel.classList.remove("hidden");
+    }
+  }
+
+  function dismissTutorial() {
+    tutorialDismissed = true;
+    tutorialVisible = false;
+    if (tutorialPanel) {
+      tutorialPanel.classList.add("hidden");
+    }
+  }
+
   function startLevel(levelId) {
     currentLevel = Math.max(1, Math.min(LEVELS.length, levelId));
+    gateState = GateState.LOCKED;
+    gateTimer = 0;
+    gateOpenProgress = 0;
+    tutorialVisible = currentLevel === 1 && !tutorialDismissed;
     buildRuneStonesForLevel(currentLevel);
     setState(GameState.PLAYING);
   }
@@ -364,7 +404,35 @@
         updateHudSelection();
 
         const validation = validatePuzzleArrangement(runeSlots);
-        if (validation.isSolved && currentState === GameState.PLAYING) {
+        if (validation.isSolved && currentState === GameState.PLAYING && gateState === GateState.LOCKED) {
+          gateState = GateState.UNLOCKING;
+          gateTimer = 0;
+          gateOpenProgress = 0;
+          updateHudSelection();
+        }
+      }
+    }
+
+    // Gate state machine animation: LOCKED -> UNLOCKING -> OPENING -> OPEN
+    if (currentState === GameState.PLAYING) {
+      if (gateState === GateState.UNLOCKING) {
+        gateTimer += dt;
+        if (gateTimer >= 0.55) {
+          gateState = GateState.OPENING;
+          gateTimer = 0;
+        }
+      } else if (gateState === GateState.OPENING) {
+        gateTimer += dt;
+        const p = Math.min(gateTimer / 1.05, 1);
+        gateOpenProgress = 1 - Math.pow(1 - p, 2);
+        if (p >= 1) {
+          gateState = GateState.OPEN;
+          gateTimer = 0;
+        }
+      } else if (gateState === GateState.OPEN) {
+        gateTimer += dt;
+        if (gateTimer >= 0.45) {
+          gateTimer = 0;
           completeCurrentLevel();
         }
       }
@@ -531,14 +599,46 @@
     drawSpire(-231, -238, 68, 54);
     drawSpire(231, -238, 68, 54);
 
+    // Animated arched castle gate (LOCKED / UNLOCKING / OPENING / OPEN)
     const gatePulse = 0.5 + Math.sin(time * 1.6) * 0.14;
-    ctx.fillStyle = `rgba(100, 210, 255, ${gatePulse})`;
+    const isUnlocking = gateState === GateState.UNLOCKING;
+    const openOffset = gateOpenProgress * 24;
+
+    ctx.save();
     ctx.beginPath();
     ctx.arc(0, -82, 26, Math.PI, 0);
     ctx.lineTo(26, -30);
     ctx.lineTo(-26, -30);
     ctx.closePath();
-    ctx.fill();
+    ctx.clip();
+
+    // Inner portal light behind the doors
+    const innerGlow = ctx.createRadialGradient(0, -56, 4, 0, -56, 36);
+    if (gateState === GateState.LOCKED) {
+      innerGlow.addColorStop(0, `rgba(100, 210, 255, ${gatePulse * 0.7})`);
+      innerGlow.addColorStop(1, "#0b0f1c");
+    } else {
+      innerGlow.addColorStop(0, "#fff2c6");
+      innerGlow.addColorStop(0.55, "rgba(108, 242, 204, 0.9)");
+      innerGlow.addColorStop(1, "rgba(100, 210, 255, 0.35)");
+    }
+    ctx.fillStyle = innerGlow;
+    ctx.fillRect(-28, -110, 56, 82);
+
+    // Sliding stone/iron gate doors
+    ctx.fillStyle = isUnlocking ? "#2a3b5c" : "#121829";
+    ctx.fillRect(-26 - openOffset, -108, 26, 78);
+    ctx.fillRect(openOffset, -108, 26, 78);
+
+    // Gate seam & rune lock sigil
+    if (gateState === GateState.LOCKED || isUnlocking) {
+      ctx.strokeStyle = isUnlocking ? "#6cf2cc" : `rgba(229, 184, 105, ${0.65 + Math.sin(time * 3) * 0.2})`;
+      ctx.lineWidth = isUnlocking ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(0, -64, isUnlocking ? 9 + Math.sin(time * 18) * 2 : 7, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
 
     const drawWindow = (x, y, w, h, color) => {
       ctx.fillStyle = color;
@@ -802,6 +902,23 @@
   pauseButton.addEventListener("click", () => {
     if (currentState === GameState.PLAYING) setState(GameState.PAUSED);
   });
+  if (replayTutorialButton) {
+    replayTutorialButton.addEventListener("click", showTutorial);
+  }
+  if (dismissTutorialButton) {
+    dismissTutorialButton.addEventListener("click", dismissTutorial);
+  }
+  if (dismissTutorialConfirm) {
+    dismissTutorialConfirm.addEventListener("click", dismissTutorial);
+  }
+  if (replayTutorialConfirm) {
+    replayTutorialConfirm.addEventListener("click", () => {
+      focusedSlotIndex = 0;
+      selectedSlotIndex = -1;
+      showTutorial();
+      updateHudSelection();
+    });
+  }
   resumeButton.addEventListener("click", () => {
     if (currentState === GameState.PAUSED) setState(GameState.PLAYING);
   });
