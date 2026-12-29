@@ -272,6 +272,36 @@
   let gateOpenProgress = 0; // 0 = closed, 1 = fully open
   let tutorialDismissed = false;
   let tutorialVisible = false;
+  let transitionFade = 0; // 0 = clear, 1 = dark fade on state switch
+  let pulseEffects = [];
+  let gateParticles = [];
+
+  function spawnPulse(x, y, color = "#6cf2cc", maxR = 46) {
+    pulseEffects.push({ x, y, r: 8, maxR, alpha: 0.75, color });
+  }
+
+  function spawnGateBurst(count = 18) {
+    const centerX = width * 0.5;
+    const baseY = height * 0.83;
+    const scale = Math.min(width / 960, height / 640, 1.25);
+    const gx = centerX;
+    const gy = baseY - 64 * scale;
+
+    for (let i = 0; i < count; i++) {
+      const angle = -Math.PI * Math.random();
+      const speed = 28 + Math.random() * 58;
+      gateParticles.push({
+        x: gx + (Math.random() - 0.5) * 32 * scale,
+        y: gy + (Math.random() - 0.5) * 20 * scale,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 18,
+        r: 1.5 + Math.random() * 2.2,
+        life: 0,
+        maxLife: 0.7 + Math.random() * 0.55,
+        color: i % 2 === 0 ? "#6cf2cc" : "#ffd98a",
+      });
+    }
+  }
 
   // Optional procedural Web Audio sound system (respects autoplay & works muted)
   let soundEnabled = true;
@@ -496,6 +526,7 @@
 
     // Reset timestamp so resuming never causes a large delta jump
     lastTimestamp = 0;
+    transitionFade = 0.35;
     ensureLoopRunning();
   }
 
@@ -543,6 +574,8 @@
     lastLevelRating = "";
     levelScoreAwarded = false;
     hintUsedThisLevel = false;
+    pulseEffects = [];
+    gateParticles = [];
     tutorialVisible = currentLevel === 1 && !tutorialDismissed;
     buildRuneStonesForLevel(currentLevel);
     setState(GameState.PLAYING);
@@ -634,6 +667,30 @@
     if (selectFlashTimer > 0) {
       selectFlashTimer = Math.max(0, selectFlashTimer - dt);
     }
+    if (transitionFade > 0) {
+      transitionFade = Math.max(0, transitionFade - dt * 1.4);
+    }
+
+    // Update activation pulse rings
+    for (let i = pulseEffects.length - 1; i >= 0; i--) {
+      const fx = pulseEffects[i];
+      fx.r += 110 * dt;
+      fx.alpha = Math.max(0, fx.alpha - dt * 1.6);
+      if (fx.alpha <= 0 || fx.r >= fx.maxR) {
+        pulseEffects.splice(i, 1);
+      }
+    }
+
+    // Update gate burst particles
+    for (let i = gateParticles.length - 1; i >= 0; i--) {
+      const gp = gateParticles[i];
+      gp.life += dt;
+      gp.x += gp.vx * dt;
+      gp.y += gp.vy * dt;
+      if (gp.life >= gp.maxLife) {
+        gateParticles.splice(i, 1);
+      }
+    }
 
     // Smoothly animate active rune rotation and snap to exact valid orientation
     if (activeRotation) {
@@ -651,6 +708,9 @@
           stone.displayAngle = activeRotation.targetOrientation;
           if (isRuneAligned(stone)) {
             playSound("aligned");
+            spawnPulse(stone.cx, stone.cy, "#6cf2cc", Math.min(stone.w, stone.h) * 0.65);
+          } else {
+            spawnPulse(stone.cx, stone.cy, "#e5b869", Math.min(stone.w, stone.h) * 0.45);
           }
         }
         activeRotation = null;
@@ -661,6 +721,7 @@
           gateState = GateState.UNLOCKING;
           gateTimer = 0;
           gateOpenProgress = 0;
+          spawnGateBurst(22);
           playSound("gateOpen");
           updateHudSelection();
         } else if (
@@ -1187,6 +1248,37 @@
     });
   }
 
+  function drawEffects() {
+    for (const fx of pulseEffects) {
+      ctx.save();
+      ctx.globalAlpha = fx.alpha;
+      ctx.strokeStyle = fx.color;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, fx.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const gp of gateParticles) {
+      const a = Math.max(0, 1 - gp.life / gp.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = gp.color;
+      ctx.beginPath();
+      ctx.arc(gp.x, gp.y, gp.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (transitionFade > 0) {
+      ctx.save();
+      ctx.fillStyle = `rgba(9, 13, 26, ${transitionFade.toFixed(3)})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+  }
+
   function render() {
     ctx.clearRect(0, 0, width, height);
     drawSky();
@@ -1196,6 +1288,7 @@
     drawRunePlatform();
     drawLevelSwitches();
     drawSelectionIndicator();
+    drawEffects();
   }
 
   function loop(timestamp) {
